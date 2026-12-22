@@ -2,8 +2,12 @@
 # The SDK targets Java 25, which JitPack does not offer by name, so SDKMAN installs it.
 # The bridge bundle is committed in sdk/src/main/resources/bridge, so no Node.js is needed here.
 # No -q: JitPack finds the modules to publish by reading the "Installing" lines of the build.
+# The Maven wrapper, not the Maven on PATH: JitPack sometimes builds on an older image whose Maven
+# (3.6.1) the compiler plugin refuses. The jdk entry asks for the newer image, which is not enough alone.
+jdk:
+  - openjdk17
 before_install:
   - sdk install java 25.0.1-tem
   - sdk use java 25.0.1-tem
 install:
-  - mvn -B install -DskipTests -Dskip.bridge.build
+  - sh ./mvnw -B install -DskipTests -Dskip.bridge.build

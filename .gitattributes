@@ -1,2 +1,6 @@
 graphify-out/graph.json merge=graphify
 *.wasm binary
+# The wrapper runs on the build server: its line endings must not depend on who committed it.
+mvnw text eol=lf
+*.cmd text eol=crlf
+.mvn/wrapper/maven-wrapper.properties text eol=lf

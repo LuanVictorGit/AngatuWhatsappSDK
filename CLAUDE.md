@@ -192,5 +192,5 @@ mensagem com nome e telefone (registro de erro do Baileys). Regras, no nível pa
 - Nenhum teste pareia número. Banco dos testes: `sdk/target/test-database.db`.
 
 ## Publicação
-- Versões pelo JitPack, por hash de commit: `com.github.LuanVictorGit.AngatuWhatsappSDK:angatu-whatsapp:<hash>` (projeto multi-módulo). O `jitpack.yml` instala o JDK 25 pelo SDKMAN e compila com `-Dskip.bridge.build`.
+- Versões pelo JitPack, por hash de commit: `com.github.LuanVictorGit.AngatuWhatsappSDK:angatu-whatsapp:<hash>` (projeto multi-módulo). O `jitpack.yml` instala o JDK 25 pelo SDKMAN e compila com `-Dskip.bridge.build` pelo **Maven Wrapper** (`mvnw`, Maven 3.9.12 com SHA-256 conferido): o JitPack às vezes cai numa imagem antiga com Maven 3.6.1, que o compilador recusa (aconteceu em 2026-12-22). Depois de cada push, abrir o `build.log` do commit no JitPack antes de apontar um consumidor para ele.
 - **Branch:** por decisão do dono (2026-11-15), neste projeto todo commit e push vão direto para a `main`, sem pedir — exceção registrada ao R3. A `development` ficou só como histórico. O R31 continua valendo: conferir o grep antes de todo push.
