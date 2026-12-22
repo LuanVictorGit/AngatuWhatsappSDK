@@ -1,6 +1,6 @@
 // Named import: pino's default export does not resolve to a callable type under NodeNext.
 import { pino, type LogFn, type LoggerOptions } from 'pino';
-import { redactBindings, redactLogArgs } from './redact.js';
+import { foreignErrorText, redactBindings, redactLogArgs } from './redact.js';
 
 /**
  * Structured JSON logging to stdout, one record per line. The Java side reads
@@ -53,6 +53,17 @@ export function childLogger(bindings: Record<string, unknown>) {
 }
 
 export type Logger = ReturnType<typeof childLogger>;
+
+/**
+ * Logger for the WebAssembly core: one per process, owned by no account. Its message text is written
+ * outside this process's code and can quote what failed to parse, so it is cut like any other
+ * foreign error text.
+ */
+export function coreLogger(): Logger {
+    return createRoot((args, write) => {
+        write(SHOWS_EVERYTHING ? args : redactLogArgs(args.map((a) => (typeof a === 'string' ? foreignErrorText(a) : a))));
+    }).child({ component: 'core' });
+}
 
 /**
  * Lines Baileys logs at error level that are the protocol working as designed:
@@ -108,7 +119,8 @@ export function baileysLogger(instanceId: string) {
             return;
         }
         const text = args.find((a) => typeof a === 'string') as string | undefined;
-        const noise = text ? PROTOCOL_NOISE.find((n) => text.includes(n.fragment)) : undefined;
+        // The whole message: "sent retry receipt, but failed to save its keys" is a real failure.
+        const noise = text ? PROTOCOL_NOISE.find((n) => text === n.fragment) : undefined;
         if (!noise) {
             write(safeArgs(args));
             return;

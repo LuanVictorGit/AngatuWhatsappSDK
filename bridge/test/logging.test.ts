@@ -27,14 +27,19 @@ function assertClean(output: string): void {
     }
 }
 
-test('libsignal sessions and Baileys records reach the output without keys, numbers or names', () => {
+test('Signal operations and Baileys records reach the output without keys, numbers or names', () => {
     const output = run(['--import', 'tsx', 'test/fixtures/dependencies.ts'], {});
     assertClean(output);
     for (const expected of [
-        'signal session closed',
-        'signal session opened',
-        'signal session error',
+        'group metadata could not be parsed',
+        'temporary file could not be deleted',
         'unrecognised dependency output',
+        'signal operation failed',
+        // libsignal's warning about the damaged row, and a core message that quotes what it was reading.
+        'stored session is unreadable, treating it as absent',
+        '"component":"core","omitted":"target","msg":"invalid value"',
+        'sent retry receipt, but failed to save its keys',
+        'retry receipt sent for a message we could not decrypt',
         'error in handling message',
         '"statusCode":401',
         '"message":"not-authorized"',
@@ -45,7 +50,7 @@ test('libsignal sessions and Baileys records reach the output without keys, numb
     ]) {
         assert.ok(output.includes(expected), `missing ${expected} in:\n${output}`);
     }
-    assert.equal(output.split('signal session closed (console output withheld').length, 2, 'reported more than once');
+    assert.equal(output.split('group metadata could not be parsed (console output withheld').length, 2, 'reported more than once');
 });
 
 test('debug is an explicit opt-in to raw records, but the console never prints its arguments', () => {
@@ -67,7 +72,7 @@ for (const level of ['info', 'warn']) {
         assert.match(output, /"port":\d+.*"msg":"bridge_ready"/);
         assert.equal(output.split('unhandled rejection (process kept alive)').length, 3, output);
         assert.ok(output.includes('uncaught exception (process kept alive)'), output);
-        assert.equal(output.includes('signal session closed'), level === 'info', output);
+        assert.equal(output.includes('group metadata could not be parsed'), level === 'info', output);
     });
 }
 

@@ -257,8 +257,8 @@ WhatsAppClient.builder()
 A ponte escreve no log da aplicação (`Console`), e o log não é lugar para dado de terceiro. No
 nível padrão, e em `warn` ou `error`:
 
-- nada que as dependências imprimem no console sai (a libsignal imprime a sessão inteira, com chave
-  privada): fica só um rótulo fixo, uma vez por tipo de evento;
+- nada que as dependências imprimem no console sai (versões antigas da libsignal imprimiam a sessão
+  inteira, com chave privada): fica só um rótulo fixo, uma vez por tipo de evento;
 - os registros do Baileys e da ponte passam por uma lista de campos permitidos. Erro vira tipo,
   código, status e pilha; o que não está na lista só aparece pelo nome, em `omitted`;
 - endereços do WhatsApp, números, e-mails e sequências com cara de chave são substituídos por
@@ -281,6 +281,10 @@ console das dependências continua retida mesmo neles.
   se algo fugir do controle, a ponte reinicia limpa em vez de estourar a memória do contêiner.
 - Mensagens recebidas ficam guardadas sem miniatura (300 por 30 minutos), só para citar e baixar
   mídia; as enviadas ficam em disco, para atender pedido de reenvio.
+- O segredo de cada mensagem recebida, que o WhatsApp usa para cifrar edições e reações, fica só em
+  memória (30 minutos) e não é gravado junto das chaves. Edição ou reação cifrada sobre mensagem
+  mais antiga que isso, ou anterior a um reinício, pode não ser lida. A mensagem que você envia
+  continua inteira em disco por até 12 horas, com o segredo dela, para atender pedido de reenvio.
 - Erros soltos dentro do Baileys não derrubam mais a ponte inteira.
 - `client.bridgeStats()` devolve RSS, heap e o tamanho de cada cache, para acompanhar ao longo dos
   dias.

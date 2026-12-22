@@ -130,13 +130,14 @@ Optimize all terminal commands for execution speed and minimal waiting.
 - Java 25 (`maven.compiler.release` 25), Maven multi-módulo: `sdk` (artefato `angatu-whatsapp`), `cli`, `examples/simple-bot`, `examples/multi-instance`.
 - AngatuLibraries `ec02366cce72fe2076f4bd6c433a5ab8fb8383ba` (https://github.com/LuanVictorGit/AngatuLibraries) — `Saveable` (fila em SQLite), Gson, `Console`. As dependências opcionais dela que o `sdk` usa estão declaradas nele: sqlite-jdbc 3.51.3.0, HikariCP 7.0.2, Gson 2.13.2, Lombok 1.18.44 (só `@Getter`/`@Setter` nas entidades).
 - Java-WebSocket 1.6.0 (cliente da ponte) e ZXing 3.5.3 (QR Code).
-- Ponte Node.js em `bridge/` (TypeScript + esbuild): **Baileys 7.0.0-rc14**, ws, pino. Node 22+ em tempo de execução; o padrão baixado é o 24.22.3.
+- Ponte Node.js em `bridge/` (TypeScript + esbuild): **Baileys 7.3.0** (com `baileys-core` 0.6.1, núcleo em Rust/WebAssembly), ws 8.23.4, pino. Node 22+ em tempo de execução; o padrão baixado é o 24.22.3.
 
 ## Baileys sempre na versão mais nova (regra do dono, 2026-11-15)
 - **Toda sessão confere, sem pedir:** `npm view baileys dist-tags` dentro de `bridge/`. Se `latest` for mais nova que a de `bridge/package.json`, atualizar no mesmo dia.
 - Como atualizar: `npm install baileys@<versão> --no-audit --no-fund` em `bridge/`; `npx tsc --noEmit` (a quebra de API aparece aqui); `node build.mjs`; `npm test`; `mvn -o install -Dskip.bridge.build` (inclui o `BridgeHostTest`, com a ponte real); e um teste de QR de ponta a ponta pelo CLI (`connect`, sem parear) antes do commit `chore: atualiza baileys para <versão>`.
+- `baileys-core` é dependência direta (a ponte dá a ele o logger próprio): levar junto para a versão que o novo `baileys` usa. O `build.mjs` falha se o bundle ficar com duas cópias.
 - Ler o changelog do Baileys a cada salto: opções do socket mudam. Na 7, por exemplo, `shouldSyncHistoryMessage` precisa deixar passar o bootstrap, ou faltam os mapeamentos LID e a sessão fica instável.
-- O bundle `sdk/src/main/resources/bridge/bridge.mjs` é **versionado** (o JitPack não tem Node): todo commit que muda `bridge/` leva o bundle regenerado.
+- O bundle `sdk/src/main/resources/bridge/bridge.mjs` é **versionado** (o JitPack não tem Node): todo commit que muda `bridge/` leva o bundle regenerado. Ao lado dele vão `wasm/simd.wasm` e `wasm/nosimd.wasm` (o `baileys-core` os lê de `./wasm` ao carregar) e as licenças; o `BridgeInstaller` extrai os três, grava o script por último e repõe arquivo truncado ou apagado.
 
 ## Estrutura
 ```
@@ -173,17 +174,20 @@ mensagem com nome e telefone (registro de erro do Baileys). Regras, no nível pa
 - `util/redact.ts` filtra todo registro pino (as duas raízes e os filhos) por **lista de permitidos**. Campo novo que precise aparecer entra em `OPERATIONAL_KEYS`; nunca troque por lista de proibidos.
 - Todo texto de erro que vai para o Java passa por `toErrorPayload` ou `foreignErrorText`.
 - `BridgeProcess` só repassa registro estruturado; do resto, só o que o Node escreve sobre a própria queda (ou antes de haver conta). Ele também remove `DEBUG` e `NODE_DEBUG` do ambiente da ponte.
+- O núcleo WebAssembly tem um logger por processo: `util/coreLogger.ts` (importado logo depois do `consoleGuard`) dá a ele um próprio, que corta o texto como erro alheio; sem isso o Baileys entregaria o logger da primeira conta.
+- O cofre de chaves `message-secret` (desde o Baileys 7.2) **não vai para o disco**: fica em `TtlCache` por conta (30 min, 2.000), só para edição e reação cifradas recentes. A mensagem enviada continua inteira no `SentMessageStore` (até 12 h), com o segredo dela.
 - `debug`/`trace` saem crus, por opção explícita de quem liga.
 - O anúncio `bridge_ready` tem logger próprio: nenhum nível pode calá-lo, o Java espera por ele.
 
 ## Memória (por que não vaza mais)
-- Caches do Baileys (retry, dispositivos, oferta de chamada, placeholder) são um `TtlCache` por conta, sem `setInterval`. Antes, cada reconexão vazava 4 `NodeCache` com timer próprio.
+- Caches do Baileys (retry, dispositivos, oferta de chamada, placeholder, mensagem agendada) e os segredos de mensagem são um `TtlCache` por conta, sem `setInterval`. Antes, cada reconexão vazava 4 `NodeCache` com timer próprio.
 - Mensagem recebida fica sem miniatura (300 por 30 min); mensagem enviada fica só em disco; `rawData` só com `includeRawData(true)`; mídia baixada vai direto para arquivo.
 - Filas Java limitadas (`EventInbox`, 1024); a ponte descarta presença e status quando o Java não lê (8 MiB); `unhandledRejection` não derruba mais a ponte.
 - Node com `--optimize-for-size --max-semi-space-size=2 --max-old-space-size=512` (ajustável em `BridgeOptions`). `client.bridgeStats()` mostra o RSS e o tamanho dos caches.
 
 ## Testes
-- `npm test` em `bridge/` (depois de `node build.mjs`): vazamento no log, com `libsignal` real e o bundle entregue, usando iscas. Rodar a cada atualização do Baileys ou da libsignal.
+- `npm test` em `bridge/` (depois de `node build.mjs`): vazamento no log, com `libsignal` real e o bundle entregue, usando iscas; e a pasta de sessão (segredo fora do disco, id que não sai da pasta). Rodar a cada atualização do Baileys ou da libsignal.
+- Compatibilidade de sessão, provada em 2026-12-22 (teste avulso, não versionado): pasta escrita pelo rc14 segue no 7.3.0 e volta a funcionar no rc14, em conversa e em grupo.
 - `mvn -o test -pl sdk -Dskip.bridge.build`: fila (intervalo, prioridade, digitando, retry, expiração), botões em texto, opções, sessão, frames e `BridgeHostTest` (ponte real, sem conectar no WhatsApp; pulado quando não há Node).
 - Nenhum teste pareia número. Banco dos testes: `sdk/target/test-database.db`.
 

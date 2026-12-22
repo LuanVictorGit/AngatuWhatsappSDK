@@ -9,6 +9,14 @@ import {
     type SignalDataTypeMap
 } from 'baileys';
 import type { Logger } from '../util/logger.js';
+import type { TtlCache } from '../util/TtlCache.js';
+
+/**
+ * Secret of each message sent or received, which Baileys keeps to decrypt later edits and
+ * reactions. Never written to the key store: it would be one file per message of every group, kept
+ * for good. (A message this account sent is still on disk whole for a while, see SentMessageStore.)
+ */
+const MESSAGE_SECRET = 'message-secret';
 
 /** Session-directory entries that are not credentials and are never wiped. */
 const NOT_CREDENTIALS = new Set(['.lock']);
@@ -37,9 +45,15 @@ export interface DurableAuthState {
  * Baileys' (same names, same BufferJSON), so existing sessions keep working.
  *
  * Signal keys are read from disk on demand instead of being cached: CPU and
- * I/O on each decrypt instead of every key of every contact in the heap.
+ * I/O on each decrypt instead of every key of every contact in the heap. The one
+ * exception is message secrets, which live only in `messageSecrets`, a bounded
+ * cache the caller keeps across reconnections.
  */
-export async function useDurableAuthState(folder: string, logger: Logger): Promise<DurableAuthState> {
+export async function useDurableAuthState(
+    folder: string,
+    logger: Logger,
+    messageSecrets: TtlCache
+): Promise<DurableAuthState> {
     const info = await stat(folder).catch(() => null);
     if (info && !info.isDirectory()) {
         throw new Error(`not a directory: ${folder}`);
@@ -68,7 +82,8 @@ export async function useDurableAuthState(folder: string, logger: Logger): Promi
         return current;
     };
 
-    const safeName = (file: string): string => file?.replace(/\//g, '__')?.replace(/:/g, '-');
+    // Ids can come from the network: a separator left in one would take the file out of the folder.
+    const safeName = (file: string): string => file?.replace(/[/\\]/g, '__')?.replace(/:/g, '-');
 
     const write = async (data: unknown, file: string): Promise<void> => {
         const path = join(folder, safeName(file));
@@ -126,6 +141,12 @@ export async function useDurableAuthState(folder: string, logger: Logger): Promi
             keys: {
                 get: async (type, ids) => {
                     const data: { [id: string]: SignalDataTypeMap[typeof type] } = {};
+                    if (type === MESSAGE_SECRET) {
+                        for (const id of ids) {
+                            data[id] = messageSecrets.get(id) as SignalDataTypeMap[typeof type];
+                        }
+                        return data;
+                    }
                     await Promise.all(
                         ids.map(async (id) => {
                             let value = await read(`${type}-${id}.json`);
@@ -143,6 +164,11 @@ export async function useDurableAuthState(folder: string, logger: Logger): Promi
                         const group = data[category as keyof typeof data];
                         for (const id in group) {
                             const value = (group as Record<string, unknown>)[id];
+                            if (category === MESSAGE_SECRET) {
+                                if (value) messageSecrets.set(id, value);
+                                else messageSecrets.del(id);
+                                continue;
+                            }
                             const file = `${category}-${id}.json`;
                             tasks.push(value ? write(value, file) : remove(file));
                         }

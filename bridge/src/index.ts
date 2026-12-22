@@ -1,5 +1,6 @@
 // First on purpose: it takes the console over before any dependency can print.
 import './util/consoleGuard.js';
+import './util/coreLogger.js';
 import { announceReady, childLogger, rootLogger } from './util/logger.js';
 import { readExpectedToken } from './server/AuthToken.js';
 import { BridgeServer } from './server/BridgeServer.js';

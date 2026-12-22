@@ -66,7 +66,13 @@ export const IGNORED_CONTENT = new Set([
     'pollUpdateMessage',
     'keepInChatMessage',
     'encReactionMessage',
-    'peerDataOperationRequestResponseMessage'
+    'peerDataOperationRequestResponseMessage',
+    // Envelopes with nothing to read: an encrypted edit, the old messages a group shares with a
+    // new member, and a scheduled message that is delivered again once its key arrives.
+    'secretEncryptedMessage',
+    'messageHistoryBundle',
+    'messageHistoryNotice',
+    'conditionalRevealMessage'
 ]);
 
 const MEDIA_TYPES = new Set(['imageMessage', 'videoMessage', 'ptvMessage', 'audioMessage', 'documentMessage', 'stickerMessage']);

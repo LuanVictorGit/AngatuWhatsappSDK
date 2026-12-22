@@ -1,6 +1,6 @@
 {
   "bridgeVersion": "2.0.0",
-  "baileysVersion": "7.0.0-rc14",
-  "builtAt": "2026-12-22T16:12:16.096Z",
+  "baileysVersion": "7.3.0",
+  "builtAt": "2026-12-22T16:40:15.647Z",
   "nodeMinVersion": ">=22.0.0"
 }

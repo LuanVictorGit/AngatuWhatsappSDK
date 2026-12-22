@@ -1,12 +1,14 @@
 // Bundles the bridge into a single, dependency-free ECMAScript module.
 //
 // The output (dist/bridge.mjs) is copied by the "sdk" Maven module into
-// src/main/resources/bridge/ and shipped inside the SDK jar. At runtime the
+// src/main/resources/bridge/ and shipped inside the SDK jar, together with the
+// WebAssembly files of baileys-core, which it reads from ./wasm beside itself. At runtime the
 // Java SDK extracts it to a local cache directory and executes it with
 // whichever Node.js binary it located (or downloaded) - no npm install and
 // no node_modules directory are required on the end user's machine.
 import { build } from 'esbuild';
-import { writeFileSync, readFileSync, mkdirSync, copyFileSync } from 'node:fs';
+import { writeFileSync, readFileSync, mkdirSync, copyFileSync, rmSync } from 'node:fs';
+import { pathToFileURL } from 'node:url';
 
 const pkg = JSON.parse(readFileSync(new URL('./package.json', import.meta.url), 'utf8'));
 const sdkResourcesDir = new URL('../sdk/src/main/resources/bridge/', import.meta.url);
@@ -30,10 +32,8 @@ const result = await build({
     sourcemap: true,
     legalComments: 'none',
     metafile: true,
-    // music-metadata pulls in strtok3/file-type which probe for native
-    // addons that do not exist for this feature set; keeping bundling
-    // strict (no external) surfaces that as a build error instead of a
-    // runtime one, which is exactly what we want to catch here.
+    // Bundling stays strict (no external): a dependency that cannot be bundled
+    // must fail here, not on the consumer's server.
     logLevel: 'info',
     define: {
         __BRIDGE_VERSION__: JSON.stringify(pkg.version),
@@ -56,7 +56,24 @@ const buildInfo = {
 };
 writeFileSync(new URL('./dist/BUILD_INFO.json', import.meta.url), JSON.stringify(buildInfo, null, 2));
 
-// The Java module consumes these two files directly as classpath resources
+// A second copy of the core (ESM beside CJS, or a nested version) would mean a second WebAssembly
+// instance, one that never receives the bridge's redacting logger.
+const cores = Object.keys(result.metafile.inputs).filter((input) => /node_modules\/baileys-core\/dist\/index\.c?js$/.test(input));
+if (cores.length !== 1) {
+    throw new Error(`expected exactly one baileys-core in the bundle, found: ${cores.join(', ') || 'none'}`);
+}
+const coreDist = new URL('./', pathToFileURL(cores[0]));
+rmSync(new URL('./wasm/', sdkResourcesDir), { recursive: true, force: true });
+for (const directory of [new URL('./dist/wasm/', import.meta.url), new URL('./wasm/', sdkResourcesDir)]) {
+    mkdirSync(directory, { recursive: true });
+    // BridgeInstaller.java extracts exactly these names.
+    for (const file of ['simd.wasm', 'nosimd.wasm']) {
+        copyFileSync(new URL(`./wasm/${file}`, coreDist), new URL(file, directory));
+    }
+}
+copyFileSync(new URL('../THIRD_PARTY_LICENSES.md', coreDist), new URL('./THIRD_PARTY_LICENSES.md', sdkResourcesDir));
+
+// The Java module consumes these files directly as classpath resources
 // (sdk/src/main/resources/bridge/) - no separate copy-resources step needed
 // in the sdk pom, plain Maven resource processing picks them up.
 copyFileSync(new URL('./dist/bridge.mjs', import.meta.url), new URL('./bridge.mjs', sdkResourcesDir));

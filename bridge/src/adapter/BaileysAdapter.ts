@@ -196,6 +196,10 @@ export class BaileysAdapter {
     private readonly userDevices = new TtlCache(5 * 60_000, 2_000);
     private readonly callOffers = new TtlCache(5 * 60_000, 100);
     private readonly placeholderResends = new TtlCache(60 * 60_000, 1_000);
+    /** Long enough to cover the window in which a message can still be edited (see AuthState). */
+    private readonly messageSecrets = new TtlCache(30 * 60_000, 2_000);
+    /** Scheduled messages waiting for their key; Baileys' own cache has no size limit. */
+    private readonly scheduledMessages = new TtlCache(30 * 24 * 60 * 60_000, 200);
     private sweepTimer: NodeJS.Timeout | null;
 
     constructor(
@@ -234,7 +238,9 @@ export class BaileysAdapter {
                 retryCounters: this.retryCounters.size,
                 userDevices: this.userDevices.size,
                 callOffers: this.callOffers.size,
-                placeholderResends: this.placeholderResends.size
+                placeholderResends: this.placeholderResends.size,
+                messageSecrets: this.messageSecrets.size,
+                scheduledMessages: this.scheduledMessages.size
             },
             readsRemaining: this.reads.remaining,
             protocolNoise: protocolNoise(this.options.instanceId)
@@ -274,6 +280,9 @@ export class BaileysAdapter {
         }
         this.generation++;
         this.dropSocket();
+        // They belong to the account being left; the next pairing may be another one.
+        this.messageSecrets.flushAll();
+        this.scheduledMessages.flushAll();
         await wipeCredentials(this.options.sessionDirectory, this.logger);
         this.setState('LOGGED_OUT', 'USER_LOGOUT', 'logout() requested');
     }
@@ -288,6 +297,8 @@ export class BaileysAdapter {
         this.userDevices.flushAll();
         this.callOffers.flushAll();
         this.placeholderResends.flushAll();
+        this.messageSecrets.flushAll();
+        this.scheduledMessages.flushAll();
         forgetProtocolNoise(this.options.instanceId);
     }
 
@@ -313,7 +324,11 @@ export class BaileysAdapter {
             await this.sessionWipe;
             this.sessionWipe = null;
         }
-        const { state, saveCreds, backupCreds } = await useDurableAuthState(this.options.sessionDirectory, this.logger);
+        const { state, saveCreds, backupCreds } = await useDurableAuthState(
+            this.options.sessionDirectory,
+            this.logger,
+            this.messageSecrets
+        );
         const version = await resolveWhatsAppVersion(this.logger);
         if (this.generation !== generation) {
             return;
@@ -335,6 +350,8 @@ export class BaileysAdapter {
             // errors); its messages go to messaging-history.set, which nothing here listens to.
             syncFullHistory: false,
             shouldSyncHistoryMessage: (history) => HISTORY_KEPT_FOR_LID_MAPPINGS.has(history.syncType ?? -1),
+            // The history a group shares with a new member is old messages too.
+            autoImportGroupHistory: false,
             // Status updates, channels and broadcast lists are acknowledged and dropped before decryption.
             shouldIgnoreJid: (jid) => isIgnoredAddress(jid),
             emitOwnEvents: false,
@@ -345,6 +362,7 @@ export class BaileysAdapter {
             userDevicesCache: this.userDevices,
             callOfferCache: this.callOffers,
             placeholderResendCache: this.placeholderResends,
+            scheduledMessageCache: this.scheduledMessages,
             cachedGroupMetadata: async (jid) => this.groups.get<GroupMetadata>(jid),
             getMessage: async (key) => this.sent.get(key)
         });
@@ -567,6 +585,8 @@ export class BaileysAdapter {
         if (cause === 'USER_LOGOUT' || cause === 'AUTH_FAILURE') {
             if (statusCode !== undefined && CREDENTIALS_REVOKED.has(statusCode)) {
                 this.logger.warn({ statusCode }, 'credentials revoked by WhatsApp; wiping them so the next connect pairs again');
+                this.messageSecrets.flushAll();
+                this.scheduledMessages.flushAll();
                 this.sessionWipe = wipeCredentials(this.options.sessionDirectory, this.logger).catch((err) => {
                     this.logger.error({ err }, 'failed to wipe the revoked session');
                 });

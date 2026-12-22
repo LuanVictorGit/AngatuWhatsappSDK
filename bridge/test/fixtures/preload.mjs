@@ -22,7 +22,7 @@ process.on = function (event, listener) {
 };
 
 setTimeout(() => {
-    console.info('Closing session:', { privKey: key, notify: name });
+    console.error('Error parsing group metadata:', { privKey: key, notify: name });
     console.log(name, phone, key);
     void Promise.reject(failure());
     setTimeout(() => {
