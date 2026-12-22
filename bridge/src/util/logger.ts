@@ -1,5 +1,6 @@
 // Named import: pino's default export does not resolve to a callable type under NodeNext.
-import { pino, type LogFn } from 'pino';
+import { pino, type LogFn, type LoggerOptions } from 'pino';
+import { redactBindings, redactLogArgs } from './redact.js';
 
 /**
  * Structured JSON logging to stdout, one record per line. The Java side reads
@@ -14,7 +15,38 @@ const REDACT = {
     censor: '[redacted]'
 };
 
-export const rootLogger = pino({ level, redact: REDACT, timestamp: pino.stdTimeFunctions.isoTime });
+/** Debug and trace are an explicit opt-in to raw records; every other level is redacted. */
+const SHOWS_EVERYTHING = level === 'debug' || level === 'trace';
+
+function createRoot(onLog: (args: unknown[], write: (safe: unknown[]) => void) => void) {
+    const options: LoggerOptions = {
+        level,
+        redact: REDACT,
+        timestamp: pino.stdTimeFunctions.isoTime,
+        // pino's error serializer rewrites any object with a message, the reduced errors included.
+        serializers: { err: (value: unknown) => (value instanceof Error ? pino.stdSerializers.err(value) : value) },
+        hooks: {
+            logMethod(args: unknown[], method: LogFn) {
+                onLog(args, (safe) => method.apply(this, safe as Parameters<LogFn>));
+            }
+        }
+    };
+    const root = pino(options);
+    if (!SHOWS_EVERYTHING) {
+        // Children inherit this override, and with it the filter on their bindings.
+        const child = root.child;
+        root.child = function (this: typeof root, bindings: Record<string, unknown>, childOptions?: object) {
+            return child.call(this, redactBindings(bindings), childOptions);
+        } as typeof root.child;
+    }
+    return root;
+}
+
+function safeArgs(args: unknown[]): unknown[] {
+    return SHOWS_EVERYTHING ? args : redactLogArgs(args);
+}
+
+export const rootLogger = createRoot((args, write) => write(safeArgs(args)));
 
 export function childLogger(bindings: Record<string, unknown>) {
     return rootLogger.child(bindings);
@@ -41,8 +73,6 @@ const PROTOCOL_NOISE: ReadonlyArray<{ fragment: string; explanation: string }> =
         explanation: 'retry receipt sent for a message we could not decrypt. Repeats are counted, not logged.'
     }
 ];
-
-const SHOWS_EVERYTHING = level === 'debug' || level === 'trace';
 
 const noiseCounters = new Map<string, Map<string, number>>();
 
@@ -72,34 +102,35 @@ function countNoise(instanceId: string, fragment: string): number {
  */
 export function baileysLogger(instanceId: string) {
     const explained = new Set<string>();
-    return pino({
-        level,
-        redact: REDACT,
-        timestamp: pino.stdTimeFunctions.isoTime,
-        hooks: {
-            logMethod(args: [msg: string, ...rest: unknown[]], method: LogFn) {
-                if (SHOWS_EVERYTHING) {
-                    method.apply(this, args);
-                    return;
-                }
-                const text = (args as unknown[]).find((a) => typeof a === 'string') as string | undefined;
-                const noise = text ? PROTOCOL_NOISE.find((n) => text.includes(n.fragment)) : undefined;
-                if (!noise) {
-                    method.apply(this, args);
-                    return;
-                }
-                const total = countNoise(instanceId, noise.fragment);
-                if (!explained.has(noise.fragment)) {
-                    explained.add(noise.fragment);
-                    method.apply(this, [noise.explanation]);
-                } else if (total % 500 === 0) {
-                    // An escalation of decrypt failures is the early sign of a degrading Signal session.
-                    method.apply(this, [
-                        { occurrences: total, fragment: noise.fragment },
-                        'protocol noise repeating often - check get_status if the number is unstable'
-                    ] as never);
-                }
-            }
+    return createRoot((args, write) => {
+        if (SHOWS_EVERYTHING) {
+            write(args);
+            return;
+        }
+        const text = args.find((a) => typeof a === 'string') as string | undefined;
+        const noise = text ? PROTOCOL_NOISE.find((n) => text.includes(n.fragment)) : undefined;
+        if (!noise) {
+            write(safeArgs(args));
+            return;
+        }
+        const total = countNoise(instanceId, noise.fragment);
+        if (!explained.has(noise.fragment)) {
+            explained.add(noise.fragment);
+            write([noise.explanation]);
+        } else if (total % 500 === 0) {
+            // An escalation of decrypt failures is the early sign of a degrading Signal session.
+            write([
+                { occurrences: total, fragment: noise.fragment },
+                'protocol noise repeating often - check get_status if the number is unstable'
+            ]);
         }
     }).child({ instanceId, component: 'baileys' });
+}
+
+/**
+ * The port announcement the Java side waits for. It has its own logger so that no log level can
+ * silence it: without the line the client never connects.
+ */
+export function announceReady(fields: Record<string, unknown>): void {
+    pino({ level: 'info', timestamp: pino.stdTimeFunctions.isoTime }).info({ component: 'bridge', ...fields }, 'bridge_ready');
 }

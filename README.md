@@ -252,6 +252,27 @@ WhatsAppClient.builder()
         .bridge(options -> options.withMaxHeapMb(384).withLogLevel("warn"))
 ```
 
+## O que vai para o log
+
+A ponte escreve no log da aplicação (`Console`), e o log não é lugar para dado de terceiro. No
+nível padrão, e em `warn` ou `error`:
+
+- nada que as dependências imprimem no console sai (a libsignal imprime a sessão inteira, com chave
+  privada): fica só um rótulo fixo, uma vez por tipo de evento;
+- os registros do Baileys e da ponte passam por uma lista de campos permitidos. Erro vira tipo,
+  código, status e pilha; o que não está na lista só aparece pelo nome, em `omitted`;
+- endereços do WhatsApp, números, e-mails e sequências com cara de chave são substituídos por
+  `[jid]`, `[number]`, `[email]` e `[key]`;
+- as mensagens das exceções que chegam ao Java passam pelo mesmo filtro, então podem ser mais curtas
+  que o texto original do Baileys. O código do erro não muda.
+
+O `instanceId` é seu e sai como está, e o caminho da pasta de sessão também aparece (só sequências de
+7 dígitos ou mais são trocadas). Não use número de telefone nem nome de pessoa neles.
+
+`withLogLevel("debug")` e `"trace"` são a exceção, para depurar: os registros saem crus, com
+nomes, números e o conteúdo dos nós do protocolo. Use só em máquina de desenvolvimento. A saída de
+console das dependências continua retida mesmo neles.
+
 ## Memória e estabilidade
 
 - Um processo Node para todos os números. Cada número a mais custa um socket e uma fila, não

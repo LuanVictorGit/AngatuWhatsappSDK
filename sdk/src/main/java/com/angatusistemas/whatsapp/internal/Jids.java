@@ -24,7 +24,7 @@ public final class Jids {
         }
         String digits = digits(numberOrJid);
         if (digits.length() < 8 || digits.length() > 15) {
-            throw new IllegalArgumentException("not a phone number with country code: " + numberOrJid);
+            throw new IllegalArgumentException("not a phone number with country code (8 to 15 digits)");
         }
         return digits + "@s.whatsapp.net";
     }

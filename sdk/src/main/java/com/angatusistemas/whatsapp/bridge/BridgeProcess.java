@@ -13,6 +13,7 @@ import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
+import com.google.gson.JsonPrimitive;
 import java.io.BufferedReader;
 import java.io.IOException;
 import java.io.InputStream;
@@ -24,15 +25,19 @@ import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.TimeUnit;
+import java.util.concurrent.atomic.AtomicBoolean;
 
 /**
  * The Node.js bridge process: started with the V8 flags that trade CPU for memory (small young
  * generation, optimize-for-size, a heap cap), authenticated by a random token passed through the
  * environment, and with its JSON log lines re-emitted on the Angatu Console. Its stdout tells the
- * port the OS assigned.
+ * port the OS assigned. Anything else the process prints is withheld: it did not pass the bridge's
+ * redaction and may carry keys or phone numbers. Only what Node writes about its own crash, or
+ * writes before any account exists, is passed on.
  *
  * @author Angatu Sistemas
  */
@@ -44,12 +49,13 @@ public final class BridgeProcess {
     private final Process process;
     private final String token;
     private final CompletableFuture<Integer> port = new CompletableFuture<>();
+    private final AtomicBoolean withheldReported = new AtomicBoolean();
 
     private BridgeProcess(Process process, String token) {
         this.process = process;
         this.token = token;
-        Thread.ofVirtual().name("angatu-whatsapp-bridge-out").start(() -> read(process.getInputStream()));
-        Thread.ofVirtual().name("angatu-whatsapp-bridge-err").start(() -> read(process.getErrorStream()));
+        Thread.ofVirtual().name("angatu-whatsapp-bridge-out").start(() -> read(process.getInputStream(), false));
+        Thread.ofVirtual().name("angatu-whatsapp-bridge-err").start(() -> read(process.getErrorStream(), true));
         process.onExit().thenRun(() -> port.completeExceptionally(new BridgeException(null, BridgeErrorCode.INTERNAL_ERROR,
                 "bridge process exited (code " + process.exitValue() + ") before it was ready")));
     }
@@ -65,6 +71,9 @@ public final class BridgeProcess {
                 "--optimize-for-size", "--max-semi-space-size=2", "--max-old-space-size=" + options.maxHeapMb(),
                 script.toString()));
         Map<String, String> environment = builder.environment();
+        // The debug packages bundled with the bridge would write raw data past its redaction.
+        environment.remove("DEBUG");
+        environment.remove("NODE_DEBUG");
         environment.put("ANGATU_BRIDGE_TOKEN", token);
         if (options.host() != null) {
             environment.put("ANGATU_BRIDGE_HOST", options.host());
@@ -124,33 +133,53 @@ public final class BridgeProcess {
         }
     }
 
-    private void read(InputStream stream) {
+    private void read(InputStream stream, boolean errorStream) {
         try (BufferedReader reader = new BufferedReader(new InputStreamReader(stream, StandardCharsets.UTF_8))) {
             String line;
             while ((line = reader.readLine()) != null) {
-                forward(line);
+                forward(line, errorStream);
             }
         } catch (IOException e) {
             // the stream closes with the process
         }
     }
 
-    private void forward(String line) {
+    static Optional<JsonObject> logRecord(String line) {
+        try {
+            JsonElement parsed = JsonParser.parseString(line);
+            if (parsed.isJsonObject()) {
+                JsonObject record = parsed.getAsJsonObject();
+                if (record.has("time") && record.get("level") instanceof JsonPrimitive level && level.isNumber()) {
+                    return Optional.of(record);
+                }
+            }
+            return Optional.empty();
+        } catch (JsonParseException e) {
+            return Optional.empty();
+        }
+    }
+
+    static boolean isSafeErrorOutput(String line, boolean ready) {
+        return !ready || line.startsWith("FATAL ERROR:") || line.startsWith("<---") || line.startsWith("Node.js v")
+                || line.stripLeading().startsWith("at ");
+    }
+
+    private void forward(String line, boolean errorStream) {
         if (line.isBlank()) {
             return;
         }
-        JsonObject record;
-        try {
-            JsonElement parsed = JsonParser.parseString(line);
-            if (!parsed.isJsonObject()) {
-                Console.info("[whatsapp-bridge] %s", line);
-                return;
+        Optional<JsonObject> parsed = logRecord(line);
+        if (parsed.isEmpty()) {
+            // A port that failed means the process died during startup: its last words are the cause.
+            boolean ready = port.isDone() && !port.isCompletedExceptionally();
+            if (errorStream && isSafeErrorOutput(line, ready)) {
+                Console.warn("[whatsapp-bridge] %s", line);
+            } else if (withheldReported.compareAndSet(false, true)) {
+                Console.warn("[whatsapp-bridge] unstructured bridge output withheld; repeats are not reported");
             }
-            record = parsed.getAsJsonObject();
-        } catch (JsonParseException e) {
-            Console.info("[whatsapp-bridge] %s", line);
             return;
         }
+        JsonObject record = parsed.get();
         String message = Json.str(record, "msg");
         if (!port.isDone() && "bridge_ready".equals(message)) {
             port.complete((int) Json.number(record, "port", -1));
@@ -160,13 +189,13 @@ public final class BridgeProcess {
                 .forEach(entry -> text.append(' ').append(entry.getKey()).append('=').append(entry.getValue()));
         long level = Json.number(record, "level", 30);
         if (level >= 50) {
-            Console.error(text.toString());
+            Console.error("%s", text);
         } else if (level >= 40) {
-            Console.warn(text.toString());
+            Console.warn("%s", text);
         } else if (level >= 30) {
-            Console.info(text.toString());
+            Console.info("%s", text);
         } else {
-            Console.debug(text.toString());
+            Console.debug("%s", text);
         }
     }
 }

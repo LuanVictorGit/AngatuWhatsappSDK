@@ -1,4 +1,5 @@
 import type { ErrorPayload } from './messages.js';
+import { foreignErrorText, scrubText } from '../util/redact.js';
 
 /** Machine-readable error codes, mirrored one to one by BridgeErrorCode on the Java side. */
 export const ErrorCode = {
@@ -34,12 +35,10 @@ export class BridgeCommandError extends Error {
     }
 }
 
+/** The Java side turns this into an exception that applications log, so identifiers never cross. */
 export function toErrorPayload(err: unknown): ErrorPayload {
     if (err instanceof BridgeCommandError) {
-        return { code: err.code, message: err.message, details: err.details };
+        return { code: err.code, message: scrubText(err.message), details: err.details };
     }
-    if (err instanceof Error) {
-        return { code: ErrorCode.INTERNAL_ERROR, message: err.message };
-    }
-    return { code: ErrorCode.INTERNAL_ERROR, message: String(err) };
+    return { code: ErrorCode.INTERNAL_ERROR, message: foreignErrorText(err instanceof Error ? err.message : String(err)) };
 }

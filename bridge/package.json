@@ -10,7 +10,8 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "build": "node build.mjs",
-    "dev": "node --import tsx src/index.ts"
+    "dev": "node --import tsx src/index.ts",
+    "test": "node --import tsx --test test/*.test.ts"
   },
   "dependencies": {
     "baileys": "7.0.0-rc14",

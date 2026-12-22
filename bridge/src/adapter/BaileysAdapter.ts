@@ -29,6 +29,7 @@ import { resolveWhatsAppVersion } from './WaVersion.js';
 import { IGNORED_CONTENT, contentTypeOf, toAbstractMessage, type AbstractMessage } from './MessageMapper.js';
 import { BridgeCommandError, ErrorCode } from '../protocol/errors.js';
 import * as Content from './ContentBuilder.js';
+import { foreignErrorText } from '../util/redact.js';
 
 export type ConnectionStateName =
     | 'DISCONNECTED'
@@ -552,7 +553,7 @@ export class BaileysAdapter {
     private onClose(error: Error | undefined): void {
         const statusCode = (error as Boom | undefined)?.output?.statusCode;
         const cause: DisconnectCause = (statusCode !== undefined ? CAUSE_BY_STATUS[statusCode] : undefined) ?? 'UNKNOWN';
-        const detail = error?.message ?? null;
+        const detail = error?.message ? foreignErrorText(error.message) : null;
         const wasLoggingIn = this.state === 'QR_PENDING' || this.state === 'PAIRING_CODE_PENDING';
         this.dropSocket();
         this.currentQr = null;
@@ -628,7 +629,7 @@ export class BaileysAdapter {
             if (this.closedByUser) return;
             this.openSocket().catch((err) => {
                 this.logger.error({ err }, 'reconnect attempt failed');
-                this.setState('RECONNECTING', 'CONNECTION_LOST', (err as Error).message);
+                this.setState('RECONNECTING', 'CONNECTION_LOST', foreignErrorText((err as Error).message));
                 this.scheduleReconnect(false);
             });
         }, delay);
@@ -678,7 +679,7 @@ export class BaileysAdapter {
         const code = await current.requestPairingCode(phone, customCode);
         this.pairing = { phone, code };
         this.pairingRegisteredOn = current;
-        this.logger.info({ phone: mask(phone) }, 'pairing code issued');
+        this.logger.info('pairing code issued');
         this.callbacks.onPairingCode(code);
         return code;
     }
@@ -691,7 +692,7 @@ export class BaileysAdapter {
         this.setState('PAIRING_CODE_PENDING', null, null);
         socket
             .requestPairingCode(pairing.phone, pairing.code)
-            .then(() => this.logger.info({ phone: mask(pairing.phone) }, 'pairing code re-registered on the new socket'))
+            .then(() => this.logger.info('pairing code re-registered on the new socket'))
             .catch((err) => {
                 this.pairingRegisteredOn = null;
                 this.logger.warn({ err }, 'could not re-register the pairing code; retrying on the next socket');
@@ -1313,7 +1314,7 @@ export function toJid(value: string): string {
     if (value.includes('@')) return value;
     const digits = value.replace(/\D/g, '');
     if (digits.length === 0) {
-        throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `not a phone number or JID: ${value}`);
+        throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'not a phone number or JID');
     }
     return `${digits}@s.whatsapp.net`;
 }
@@ -1340,13 +1341,8 @@ function jitter(maxMs: number): number {
     return Math.floor(Math.random() * maxMs);
 }
 
-/** Masks a phone number down to its last four digits: logs end up in aggregators. */
-function mask(phone: string): string {
-    return phone.length <= 4 ? '*'.repeat(phone.length) : '*'.repeat(phone.length - 4) + phone.slice(-4);
-}
-
 function asCommandError(err: unknown, code: (typeof ErrorCode)[keyof typeof ErrorCode]): BridgeCommandError {
-    return err instanceof BridgeCommandError ? err : new BridgeCommandError(code, (err as Error)?.message ?? String(err));
+    return err instanceof BridgeCommandError ? err : new BridgeCommandError(code, foreignErrorText((err as Error)?.message ?? String(err)));
 }
 
 export async function withTimeout<T>(promise: Promise<T>, ms: number, message: string): Promise<T> {

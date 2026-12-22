@@ -1,4 +1,6 @@
-import { childLogger } from './util/logger.js';
+// First on purpose: it takes the console over before any dependency can print.
+import './util/consoleGuard.js';
+import { announceReady, childLogger, rootLogger } from './util/logger.js';
 import { readExpectedToken } from './server/AuthToken.js';
 import { BridgeServer } from './server/BridgeServer.js';
 
@@ -26,10 +28,29 @@ async function main(): Promise<void> {
         logger.warn({ host }, 'bridge listening outside loopback - make sure that network is trusted');
     }
 
+    // Registered before the first await: Node's own crash report prints the error object whole.
+    // Baileys leaves stray rejections behind (a query that loses its socket mid-flight).
+    // Dying on one took every account in the process down and forced all of them to
+    // reconnect - the single largest source of "random" disconnections.
+    process.on('unhandledRejection', (reason) => {
+        logger.error({ err: reason }, 'unhandled rejection (process kept alive)');
+    });
+    const faults: number[] = [];
+    process.on('uncaughtException', (err) => {
+        const now = Date.now();
+        faults.push(now);
+        while (faults.length > 0 && now - faults[0]! > FAULT_WINDOW_MS) faults.shift();
+        if (faults.length > MAX_FAULTS) {
+            logger.fatal({ err }, 'too many uncaught exceptions - terminating so the SDK restarts a clean bridge');
+            process.exit(1);
+        }
+        logger.error({ err }, 'uncaught exception (process kept alive)');
+    });
+
     const server = new BridgeServer(host, port, token, logger, { bridgeVersion, baileysVersion });
     await server.waitUntilListening();
     // Sentinel line the Java side watches for to learn the port the OS assigned.
-    logger.info({ port: server.port, bridgeVersion, baileysVersion }, 'bridge_ready');
+    announceReady({ port: server.port, bridgeVersion, baileysVersion });
 
     server.onIdleShutdown = () => process.exit(0);
 
@@ -55,27 +76,9 @@ async function main(): Promise<void> {
             // exiting: nowhere left to report
         }
     });
-
-    // Baileys leaves stray rejections behind (a query that loses its socket mid-flight).
-    // Dying on one took every account in the process down and forced all of them to
-    // reconnect - the single largest source of "random" disconnections.
-    process.on('unhandledRejection', (reason) => {
-        logger.error({ err: reason }, 'unhandled rejection (process kept alive)');
-    });
-    const faults: number[] = [];
-    process.on('uncaughtException', (err) => {
-        const now = Date.now();
-        faults.push(now);
-        while (faults.length > 0 && now - faults[0]! > FAULT_WINDOW_MS) faults.shift();
-        if (faults.length > MAX_FAULTS) {
-            logger.fatal({ err }, 'too many uncaught exceptions - terminating so the SDK restarts a clean bridge');
-            process.exit(1);
-        }
-        logger.error({ err }, 'uncaught exception (process kept alive)');
-    });
 }
 
 main().catch((err) => {
-    console.error('[bridge] fatal startup error:', err);
+    rootLogger.fatal({ err }, 'bridge failed to start');
     process.exit(1);
 });

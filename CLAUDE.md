@@ -134,7 +134,7 @@ Optimize all terminal commands for execution speed and minimal waiting.
 
 ## Baileys sempre na versão mais nova (regra do dono, 2026-11-15)
 - **Toda sessão confere, sem pedir:** `npm view baileys dist-tags` dentro de `bridge/`. Se `latest` for mais nova que a de `bridge/package.json`, atualizar no mesmo dia.
-- Como atualizar: `npm install baileys@<versão> --no-audit --no-fund` em `bridge/`; `npx tsc --noEmit` (a quebra de API aparece aqui); `node build.mjs`; `mvn -o install -Dskip.bridge.build` (inclui o `BridgeHostTest`, com a ponte real); e um teste de QR de ponta a ponta pelo CLI (`connect`, sem parear) antes do commit `chore: atualiza baileys para <versão>`.
+- Como atualizar: `npm install baileys@<versão> --no-audit --no-fund` em `bridge/`; `npx tsc --noEmit` (a quebra de API aparece aqui); `node build.mjs`; `npm test`; `mvn -o install -Dskip.bridge.build` (inclui o `BridgeHostTest`, com a ponte real); e um teste de QR de ponta a ponta pelo CLI (`connect`, sem parear) antes do commit `chore: atualiza baileys para <versão>`.
 - Ler o changelog do Baileys a cada salto: opções do socket mudam. Na 7, por exemplo, `shouldSyncHistoryMessage` precisa deixar passar o bootstrap, ou faltam os mapeamentos LID e a sessão fica instável.
 - O bundle `sdk/src/main/resources/bridge/bridge.mjs` é **versionado** (o JitPack não tem Node): todo commit que muda `bridge/` leva o bundle regenerado.
 
@@ -166,6 +166,16 @@ O Maven desta máquina usa o JDK 21 por padrão: apontar `JAVA_HOME` para o JDK 
 - **Ponte órfã** de uma execução anterior é encerrada antes de criar a instância (`OrphanBridges`), e a ponte se encerra sozinha após 120 s sem cliente.
 - **Recursos:** digitando com tempo configurável; visto (OFF/MANUAL/ON_REPLY/AUTO, marca todas as não lidas da conversa num recibo); online permanente com keep-alive a cada 4–6 min; recusa de chamada com atraso humano e resposta opcional; botões NATIVE (interactive/native_flow) ou TEXT (menu numerado guardado em SQLite); enquete com voto decifrado; grupos (existência, convite, entrar, configurações); perfil, privacidade, bloqueio; silenciar, fixar e arquivar conversa.
 
+## Log sem segredo nem dado pessoal (2026-12-22)
+O log de produção de um consumidor mostrava sessão Signal inteira (libsignal, via `console`) e nó de
+mensagem com nome e telefone (registro de erro do Baileys). Regras, no nível padrão:
+- `util/consoleGuard.ts` é o **primeiro import** de `index.ts` e nunca escreve argumento de `console`, em nível nenhum.
+- `util/redact.ts` filtra todo registro pino (as duas raízes e os filhos) por **lista de permitidos**. Campo novo que precise aparecer entra em `OPERATIONAL_KEYS`; nunca troque por lista de proibidos.
+- Todo texto de erro que vai para o Java passa por `toErrorPayload` ou `foreignErrorText`.
+- `BridgeProcess` só repassa registro estruturado; do resto, só o que o Node escreve sobre a própria queda (ou antes de haver conta). Ele também remove `DEBUG` e `NODE_DEBUG` do ambiente da ponte.
+- `debug`/`trace` saem crus, por opção explícita de quem liga.
+- O anúncio `bridge_ready` tem logger próprio: nenhum nível pode calá-lo, o Java espera por ele.
+
 ## Memória (por que não vaza mais)
 - Caches do Baileys (retry, dispositivos, oferta de chamada, placeholder) são um `TtlCache` por conta, sem `setInterval`. Antes, cada reconexão vazava 4 `NodeCache` com timer próprio.
 - Mensagem recebida fica sem miniatura (300 por 30 min); mensagem enviada fica só em disco; `rawData` só com `includeRawData(true)`; mídia baixada vai direto para arquivo.
@@ -173,6 +183,7 @@ O Maven desta máquina usa o JDK 21 por padrão: apontar `JAVA_HOME` para o JDK 
 - Node com `--optimize-for-size --max-semi-space-size=2 --max-old-space-size=512` (ajustável em `BridgeOptions`). `client.bridgeStats()` mostra o RSS e o tamanho dos caches.
 
 ## Testes
+- `npm test` em `bridge/` (depois de `node build.mjs`): vazamento no log, com `libsignal` real e o bundle entregue, usando iscas. Rodar a cada atualização do Baileys ou da libsignal.
 - `mvn -o test -pl sdk -Dskip.bridge.build`: fila (intervalo, prioridade, digitando, retry, expiração), botões em texto, opções, sessão, frames e `BridgeHostTest` (ponte real, sem conectar no WhatsApp; pulado quando não há Node).
 - Nenhum teste pareia número. Banco dos testes: `sdk/target/test-database.db`.
 
