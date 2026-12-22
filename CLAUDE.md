@@ -174,6 +174,7 @@ mensagem com nome e telefone (registro de erro do Baileys). Regras, no nível pa
 - `util/redact.ts` filtra todo registro pino (as duas raízes e os filhos) por **lista de permitidos**. Campo novo que precise aparecer entra em `OPERATIONAL_KEYS`; nunca troque por lista de proibidos.
 - Todo texto de erro que vai para o Java passa por `toErrorPayload` ou `foreignErrorText`.
 - `BridgeProcess` só repassa registro estruturado; do resto, só o que o Node escreve sobre a própria queda (ou antes de haver conta). Ele também remove `DEBUG` e `NODE_DEBUG` do ambiente da ponte.
+- **A saída da ponte é lida em threads de plataforma, nunca virtuais:** a leitura de um pipe prende o carregador, e com 2 processadores o Java cria um reserva, descarta após 30 s parado e não repõe, parando toda thread virtual da aplicação que usa o SDK (JDK-8368058). `BridgeProcessThreadsTest` reproduz numa JVM própria (leva uns 40 s).
 - O núcleo WebAssembly tem um logger por processo: `util/coreLogger.ts` (importado logo depois do `consoleGuard`) dá a ele um próprio, que corta o texto como erro alheio; sem isso o Baileys entregaria o logger da primeira conta.
 - O cofre de chaves `message-secret` (desde o Baileys 7.2) **não vai para o disco**: fica em `TtlCache` por conta (30 min, 2.000), só para edição e reação cifradas recentes. A mensagem enviada continua inteira no `SentMessageStore` (até 12 h), com o segredo dela.
 - `debug`/`trace` saem crus, por opção explícita de quem liga.

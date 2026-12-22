@@ -51,11 +51,13 @@ public final class BridgeProcess {
     private final CompletableFuture<Integer> port = new CompletableFuture<>();
     private final AtomicBoolean withheldReported = new AtomicBoolean();
 
-    private BridgeProcess(Process process, String token) {
+    BridgeProcess(Process process, String token) {
         this.process = process;
         this.token = token;
-        Thread.ofVirtual().name("angatu-whatsapp-bridge-out").start(() -> read(process.getInputStream(), false));
-        Thread.ofVirtual().name("angatu-whatsapp-bridge-err").start(() -> read(process.getErrorStream(), true));
+        // Platform threads: a blocked pipe read holds a virtual thread's carrier and, on two processors, stops every other
+        // virtual thread of the application until the bridge prints something (JDK-8368058).
+        Thread.ofPlatform().daemon().name("angatu-whatsapp-bridge-out").start(() -> read(process.getInputStream(), false));
+        Thread.ofPlatform().daemon().name("angatu-whatsapp-bridge-err").start(() -> read(process.getErrorStream(), true));
         process.onExit().thenRun(() -> port.completeExceptionally(new BridgeException(null, BridgeErrorCode.INTERNAL_ERROR,
                 "bridge process exited (code " + process.exitValue() + ") before it was ready")));
     }
