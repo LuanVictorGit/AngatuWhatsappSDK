@@ -1,6 +1,7 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { rename, stat, unlink } from 'node:fs/promises';
+import { readdir, rename, stat, unlink } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
 import makeWASocket, {
@@ -85,6 +86,14 @@ const PRIVACY_VALUES: Record<PrivacySetting, ReadonlySet<string>> = {
     read_receipts: new Set(['all', 'none']),
     groups_add: new Set(['all', 'contacts', 'contact_blacklist'])
 };
+
+/** One cover upload at a time, so one call never removes the temporary file another is still reading. */
+let coverUpdates: Promise<unknown> = Promise.resolve();
+
+async function coverCopies(): Promise<string[]> {
+    const names = await readdir(tmpdir()).catch(() => [] as string[]);
+    return names.filter((name) => name.startsWith('biz-cover-photo')).map((name) => join(tmpdir(), name));
+}
 
 /** Changes to a WhatsApp Business profile; an absent field is left as it is, an empty text clears it. */
 export interface BusinessProfileChanges {
@@ -1141,7 +1150,20 @@ export class BaileysAdapter {
     }
 
     async updateCoverPhoto(filePath: string): Promise<void> {
-        await this.requireSocket().updateCoverPhoto({ url: filePath });
+        const socket = this.requireSocket();
+        const run = coverUpdates.then(async () => {
+            // Baileys writes a copy of the image to the temporary directory and never removes it.
+            const before = new Set(await coverCopies());
+            try {
+                await socket.updateCoverPhoto({ url: filePath });
+            } finally {
+                for (const copy of await coverCopies()) {
+                    if (!before.has(copy)) await unlink(copy).catch(() => undefined);
+                }
+            }
+        });
+        coverUpdates = run.catch(() => undefined);
+        await run;
     }
 
     async setBlocked(jid: string, blocked: boolean): Promise<void> {

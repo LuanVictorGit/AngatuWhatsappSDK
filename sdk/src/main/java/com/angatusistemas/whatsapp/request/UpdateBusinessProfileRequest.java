@@ -6,8 +6,9 @@ import java.util.Objects;
 
 /**
  * Changes to the connected account's WhatsApp Business profile. A field left null is not touched; an empty
- * text clears it. The account must be a WhatsApp Business account: on a personal one WhatsApp refuses and
- * the returned future fails.
+ * text clears it. Websites cannot be cleared: send one or two, or leave them null. The account must be a
+ * WhatsApp Business account: on a personal one WhatsApp is expected to refuse and the returned future
+ * fails. The cover photo ({@code updateCoverPhoto}) is uploaded as given, so send a ready 1920x1080 JPEG.
  *
  * @author Angatu Sistemas
  */
@@ -16,8 +17,8 @@ public record UpdateBusinessProfileRequest(String description, String address, S
 
     public UpdateBusinessProfileRequest {
         websites = websites == null ? null : List.copyOf(websites);
-        if (websites != null && websites.size() > 2) {
-            throw new IllegalArgumentException("WhatsApp accepts at most 2 websites");
+        if (websites != null && (websites.isEmpty() || websites.size() > 2)) {
+            throw new IllegalArgumentException("WhatsApp accepts one or two websites");
         }
     }
 

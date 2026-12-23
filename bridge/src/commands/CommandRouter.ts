@@ -49,6 +49,13 @@ function strings(payload: Payload, field: string): string[] {
     return value as string[];
 }
 
+function objectPayload(value: unknown, what: string): Payload {
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
+        throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `${what} must be an object`);
+    }
+    return value as Payload;
+}
+
 const WEEK_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
 
 /** A text that was sent, empty included (it clears the field); anything that is not text is refused. */
@@ -69,10 +76,17 @@ export function businessProfileChanges(payload: Payload): BusinessProfileChanges
     if (description !== undefined) changes.description = description;
     if (address !== undefined) changes.address = address;
     if (email !== undefined) changes.email = email;
-    if (payload['websites'] !== undefined) changes.websites = strings(payload, 'websites');
+    if (payload['websites'] !== undefined) {
+        const websites = strings(payload, 'websites');
+        // Baileys drops an empty list, so it would report success and change nothing.
+        if (websites.length === 0 || websites.length > 2) {
+            throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'websites must have one or two entries');
+        }
+        changes.websites = websites;
+    }
     const hours = payload['hours'];
     if (hours !== undefined) {
-        const source = hours as Payload;
+        const source = objectPayload(hours, 'hours');
         const days = source['days'];
         if (!Array.isArray(days) || days.length === 0) {
             throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'hours need at least one day');
@@ -80,15 +94,17 @@ export function businessProfileChanges(payload: Payload): BusinessProfileChanges
         changes.hours = {
             timezone: str(source, 'timezone'),
             days: days.map((entry) => {
-                const day = str(entry as Payload, 'day') as (typeof WEEK_DAYS)[number];
-                const mode = str(entry as Payload, 'mode');
+                const item = objectPayload(entry, 'day entry');
+                const day = str(item, 'day') as (typeof WEEK_DAYS)[number];
+                const mode = str(item, 'mode');
                 if (!WEEK_DAYS.includes(day)) {
                     throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `invalid day: ${day}`);
                 }
                 if (mode === 'open_24h' || mode === 'appointment_only') return { day, mode };
-                const open = optNum(entry as Payload, 'openMinute');
-                const close = optNum(entry as Payload, 'closeMinute');
-                if (mode !== 'specific_hours' || open === undefined || close === undefined) {
+                const open = optNum(item, 'openMinute');
+                const close = optNum(item, 'closeMinute');
+                if (mode !== 'specific_hours' || open === undefined || close === undefined || !Number.isInteger(open)
+                    || !Number.isInteger(close) || open < 0 || open >= close || close > 24 * 60) {
                     throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'invalid business hours');
                 }
                 return { day, mode, openTimeInMinutes: String(open), closeTimeInMinutes: String(close) };

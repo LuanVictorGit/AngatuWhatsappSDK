@@ -53,5 +53,6 @@ class BusinessProfilePayloadTest {
         assertThrows(IllegalArgumentException.class, () -> Day.open(DayOfWeek.MONDAY, 600, 600));
         assertThrows(IllegalArgumentException.class,
                 () -> UpdateBusinessProfileRequest.empty().withWebsites(List.of("a", "b", "c")));
+        assertThrows(IllegalArgumentException.class, () -> UpdateBusinessProfileRequest.empty().withWebsites(List.of()));
     }
 }

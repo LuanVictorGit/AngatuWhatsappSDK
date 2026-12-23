@@ -30,6 +30,18 @@ test('opening hours become the shape WhatsApp expects', () => {
     });
 });
 
+test('an empty website list, a broken day and impossible minutes are refused', () => {
+    assert.throws(() => businessProfileChanges({ websites: [] }), BridgeCommandError);
+    assert.throws(() => businessProfileChanges({ websites: ['a', 'b', 'c'] }), BridgeCommandError);
+    assert.throws(() => businessProfileChanges({ hours: null }), BridgeCommandError);
+    assert.throws(() => businessProfileChanges({ hours: { timezone: 'x', days: [null] } }), BridgeCommandError);
+    const day = { day: 'mon', mode: 'specific_hours' };
+    for (const [openMinute, closeMinute] of [[600, 600], [-1, 100], [0, 1441], [1.5, 100]]) {
+        assert.throws(() => businessProfileChanges({ hours: { timezone: 'x', days: [{ ...day, openMinute, closeMinute }] } }),
+            BridgeCommandError);
+    }
+});
+
 test('bad input is refused', () => {
     assert.throws(() => businessProfileChanges({ description: 3 }), BridgeCommandError);
     assert.throws(() => businessProfileChanges({ hours: { timezone: 'x', days: [] } }), BridgeCommandError);
