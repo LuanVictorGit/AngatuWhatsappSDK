@@ -86,6 +86,21 @@ const PRIVACY_VALUES: Record<PrivacySetting, ReadonlySet<string>> = {
     groups_add: new Set(['all', 'contacts', 'contact_blacklist'])
 };
 
+/** Changes to a WhatsApp Business profile; an absent field is left as it is, an empty text clears it. */
+export interface BusinessProfileChanges {
+    description?: string;
+    address?: string;
+    email?: string;
+    websites?: string[];
+    hours?: {
+        timezone: string;
+        days: Array<
+            | { day: 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'; mode: 'specific_hours'; openTimeInMinutes: string; closeTimeInMinutes: string }
+            | { day: 'sun' | 'mon' | 'tue' | 'wed' | 'thu' | 'fri' | 'sat'; mode: 'open_24h' | 'appointment_only' }
+        >;
+    };
+}
+
 export interface AdapterOptions {
     instanceId: string;
     sessionDirectory: string;
@@ -1119,6 +1134,14 @@ export class BaileysAdapter {
 
     async updateProfileStatus(status: string): Promise<void> {
         await this.requireSocket().updateProfileStatus(status);
+    }
+
+    async updateBusinessProfile(changes: BusinessProfileChanges): Promise<void> {
+        await this.requireSocket().updateBussinesProfile(changes);
+    }
+
+    async updateCoverPhoto(filePath: string): Promise<void> {
+        await this.requireSocket().updateCoverPhoto({ url: filePath });
     }
 
     async setBlocked(jid: string, blocked: boolean): Promise<void> {

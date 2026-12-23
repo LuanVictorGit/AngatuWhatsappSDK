@@ -67,6 +67,7 @@ import com.angatusistemas.whatsapp.request.SendLocationRequest;
 import com.angatusistemas.whatsapp.request.SendStickerRequest;
 import com.angatusistemas.whatsapp.request.SendTextRequest;
 import com.angatusistemas.whatsapp.request.SendVideoRequest;
+import com.angatusistemas.whatsapp.request.UpdateBusinessProfileRequest;
 import com.google.gson.JsonArray;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
@@ -80,6 +81,7 @@ import java.util.ArrayList;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Objects;
 import java.util.Optional;
@@ -627,6 +629,50 @@ public final class WhatsAppClient implements AutoCloseable {
 
     public CompletableFuture<Void> removeProfilePicture() {
         return done(queue.submit(Interaction.of("remove_profile_picture", Kind.ACTION, new JsonObject(), null)));
+    }
+
+    /** Description, address, e-mail, websites and hours of a WhatsApp Business profile. */
+    public CompletableFuture<Void> updateBusinessProfile(UpdateBusinessProfileRequest request) {
+        Objects.requireNonNull(request, "request");
+        if (request.isEmpty()) {
+            return CompletableFuture.failedFuture(new IllegalArgumentException("nothing to update"));
+        }
+        return done(queue.submit(Interaction.of("update_business_profile", Kind.ACTION, businessProfilePayload(request), null)));
+    }
+
+    /** Cover photo of a WhatsApp Business profile. */
+    public CompletableFuture<Void> updateCoverPhoto(Path image) {
+        return action("update_cover_photo", "filePath", existing(image));
+    }
+
+    static JsonObject businessProfilePayload(UpdateBusinessProfileRequest request) {
+        JsonObject payload = new JsonObject();
+        if (request.description() != null) payload.addProperty("description", request.description());
+        if (request.address() != null) payload.addProperty("address", request.address());
+        if (request.email() != null) payload.addProperty("email", request.email());
+        if (request.websites() != null) {
+            JsonArray websites = new JsonArray();
+            request.websites().forEach(websites::add);
+            payload.add("websites", websites);
+        }
+        if (request.hours() != null) {
+            JsonObject hours = new JsonObject();
+            hours.addProperty("timezone", request.hours().timezone());
+            JsonArray days = new JsonArray();
+            for (UpdateBusinessProfileRequest.Day day : request.hours().days()) {
+                JsonObject entry = new JsonObject();
+                entry.addProperty("day", day.day().name().substring(0, 3).toLowerCase(Locale.ROOT));
+                entry.addProperty("mode", day.mode().wireValue());
+                if (day.mode() == UpdateBusinessProfileRequest.Mode.SPECIFIC_HOURS) {
+                    entry.addProperty("openMinute", day.openMinute());
+                    entry.addProperty("closeMinute", day.closeMinute());
+                }
+                days.add(entry);
+            }
+            hours.add("days", days);
+            payload.add("hours", hours);
+        }
+        return payload;
     }
 
     public CompletableFuture<Map<String, String>> getPrivacySettings() {

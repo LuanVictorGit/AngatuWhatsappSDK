@@ -3,7 +3,7 @@ import type { InstanceManager } from '../instance/InstanceManager.js';
 import { BridgeCommandError, ErrorCode } from '../protocol/errors.js';
 import type { ButtonSpec, MessageTargetPayload } from '../adapter/ContentBuilder.js';
 import * as Content from '../adapter/ContentBuilder.js';
-import { toJid, type ChatChange, type PrivacySetting } from '../adapter/BaileysAdapter.js';
+import { toJid, type BusinessProfileChanges, type ChatChange, type PrivacySetting } from '../adapter/BaileysAdapter.js';
 
 type Payload = Record<string, unknown>;
 type Handler = (instances: InstanceManager, instanceId: string | undefined, payload: Payload) => Promise<unknown>;
@@ -47,6 +47,55 @@ function strings(payload: Payload, field: string): string[] {
         throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `missing or invalid field: ${field}`);
     }
     return value as string[];
+}
+
+const WEEK_DAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const;
+
+/** A text that was sent, empty included (it clears the field); anything that is not text is refused. */
+function sentText(payload: Payload, field: string): string | undefined {
+    const value = payload[field];
+    if (value === undefined || value === null) return undefined;
+    if (typeof value !== 'string') {
+        throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `invalid field: ${field}`);
+    }
+    return value;
+}
+
+export function businessProfileChanges(payload: Payload): BusinessProfileChanges {
+    const changes: BusinessProfileChanges = {};
+    const description = sentText(payload, 'description');
+    const address = sentText(payload, 'address');
+    const email = sentText(payload, 'email');
+    if (description !== undefined) changes.description = description;
+    if (address !== undefined) changes.address = address;
+    if (email !== undefined) changes.email = email;
+    if (payload['websites'] !== undefined) changes.websites = strings(payload, 'websites');
+    const hours = payload['hours'];
+    if (hours !== undefined) {
+        const source = hours as Payload;
+        const days = source['days'];
+        if (!Array.isArray(days) || days.length === 0) {
+            throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'hours need at least one day');
+        }
+        changes.hours = {
+            timezone: str(source, 'timezone'),
+            days: days.map((entry) => {
+                const day = str(entry as Payload, 'day') as (typeof WEEK_DAYS)[number];
+                const mode = str(entry as Payload, 'mode');
+                if (!WEEK_DAYS.includes(day)) {
+                    throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, `invalid day: ${day}`);
+                }
+                if (mode === 'open_24h' || mode === 'appointment_only') return { day, mode };
+                const open = optNum(entry as Payload, 'openMinute');
+                const close = optNum(entry as Payload, 'closeMinute');
+                if (mode !== 'specific_hours' || open === undefined || close === undefined) {
+                    throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'invalid business hours');
+                }
+                return { day, mode, openTimeInMinutes: String(open), closeTimeInMinutes: String(close) };
+            })
+        };
+    }
+    return changes;
 }
 
 function target(payload: Payload, defaultFromMe: boolean): MessageTargetPayload {
@@ -298,6 +347,18 @@ export const handlers: Record<string, Handler> = {
     },
     async update_profile_status(i, id, p) {
         await adapter(i, id).updateProfileStatus(str(p, 'status'));
+        return {};
+    },
+    async update_business_profile(i, id, p) {
+        const changes = businessProfileChanges(p);
+        if (Object.keys(changes).length === 0) {
+            throw new BridgeCommandError(ErrorCode.INVALID_PAYLOAD, 'nothing to update');
+        }
+        await adapter(i, id).updateBusinessProfile(changes);
+        return {};
+    },
+    async update_cover_photo(i, id, p) {
+        await adapter(i, id).updateCoverPhoto(str(p, 'filePath'));
         return {};
     },
     async set_blocked(i, id, p) {

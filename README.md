@@ -221,7 +221,7 @@ client.addPollVoteListener(vote -> System.out.println(vote.voterId() + " votou "
 | Mensagens | `sendText`, `sendImage`, `sendVideo`, `sendAudio`, `sendDocument`, `sendSticker`, `sendLocation`, `sendContact`, `sendButtons`, `sendPoll`, `forwardMessage`, `sendReaction`, `removeReaction`, `editMessage`, `deleteMessage`, `starMessage`, `downloadMedia` |
 | Presença e visto | `sendTyping`, `sendPresence`, `setOnline`, `subscribePresence`, `markRead`, `markChatRead`, `rejectCall` |
 | Contatos | `checkNumber`, `checkNumbers`, `contactExists`, `getContact`, `getProfilePicture`, `getContactStatus`, `getBusinessProfile`, `blockContact`, `unblockContact`, `getBlocklist` |
-| Conta | `getMe`, `updateProfileName`, `updateProfileStatus`, `updateProfilePicture`, `removeProfilePicture`, `getPrivacySettings`, `updatePrivacy` |
+| Conta | `getMe`, `updateProfileName`, `updateProfileStatus`, `updateProfilePicture`, `removeProfilePicture`, `updateBusinessProfile`, `updateCoverPhoto`, `getPrivacySettings`, `updatePrivacy` |
 | Conversas | `muteChat`, `unmuteChat`, `pinChat`, `archiveChat`, `markChatUnread`, `setDisappearingMessages` |
 | Grupos | `groupExists`, `getGroupMetadata`, `listGroups`, `createGroup`, `updateGroupParticipants`, `updateGroupSubject`, `updateGroupDescription`, `updateGroupPicture`, `setGroupAnnounceOnly`, `setGroupLocked`, `leaveGroup`, `getGroupInviteCode`, `revokeGroupInviteCode`, `getGroupInviteInfo`, `joinGroup` |
 | Eventos | `addMessageListener`, `addMessageUpdatedListener`, `addMessageDeletedListener`, `addReactionListener`, `addConnectionStateListener`, `addQrCodeListener`, `addGroupUpdateListener`, `addPresenceListener`, `addCallListener`, `addButtonListener`, `addPollVoteListener`, `addErrorListener` |

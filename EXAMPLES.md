@@ -239,6 +239,11 @@ client.getMe().thenAccept(me -> System.out.println(me.phoneNumber() + " " + me.n
 client.updateProfileName("Loja Centro");
 client.updateProfileStatus("Atendimento de 8h às 18h");
 client.updateProfilePicture(Path.of("logo.jpg"));
+// Perfil comercial (conta WhatsApp Business): campo nulo fica como está, texto vazio limpa.
+client.updateBusinessProfile(UpdateBusinessProfileRequest.empty()
+        .withDescription("Agenda online gratuita para o seu estabelecimento.")
+        .withWebsites(List.of("https://agendaapp.online")));
+client.updateCoverPhoto(Path.of("capa.jpg"));
 client.removeProfilePicture();
 client.getPrivacySettings().thenAccept(System.out::println);
 client.updatePrivacy(PrivacySetting.LAST_SEEN, "contacts");   // valores aceitos: PrivacySetting.accepted()
