@@ -22,7 +22,7 @@ public final class BridgeExceptionTranslator {
             case INSTANCE_NOT_FOUND, INSTANCE_ALREADY_EXISTS -> new InstanceException(instanceId, code, message);
             case UNSUPPORTED_FEATURE, UNKNOWN_ACTION -> new UnsupportedFeatureException(instanceId, code, message);
             case QUEUE_CLOSED, EXPIRED, CANCELLED -> new QueueException(instanceId, code, message);
-            case PROTOCOL_VERSION_MISMATCH, INVALID_MESSAGE, INVALID_PAYLOAD, INTERNAL_ERROR -> new BridgeException(instanceId, code, message);
+            case PROTOCOL_VERSION_MISMATCH, INVALID_MESSAGE, INVALID_PAYLOAD, MEDIA_TOO_LARGE, INTERNAL_ERROR -> new BridgeException(instanceId, code, message);
         };
     }
 }

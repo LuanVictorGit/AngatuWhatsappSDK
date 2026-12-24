@@ -376,6 +376,7 @@ public final class WhatsAppClient implements AutoCloseable {
         JsonObject payload = target(chat, request.quotedMessageId());
         payload.addProperty("filePath", existing(request.file()));
         payload.addProperty("ptt", request.voiceNote());
+        if (request.mimetype() != null) payload.addProperty("mimetype", request.mimetype());
         Presence presence = request.voiceNote() ? Presence.RECORDING : Presence.COMPOSING;
         return messageId(queue.submit(Interaction.send("send_audio", payload, chat, 0, null, presence)));
     }
@@ -551,16 +552,36 @@ public final class WhatsAppClient implements AutoCloseable {
     }
 
     public CompletableFuture<MediaFile> downloadMedia(String chatId, String messageId, Path target) {
+        return downloadMedia(chatId, messageId, target, 0);
+    }
+
+    /** Stops and leaves no file when the media is larger than {@code maxBytes}; zero or less means no limit. */
+    public CompletableFuture<MediaFile> downloadMedia(String chatId, String messageId, Path target, long maxBytes) {
         Path destination = target.toAbsolutePath().normalize();
         JsonObject payload = new JsonObject();
         payload.addProperty("chatId", Jids.of(chatId));
         payload.addProperty("messageId", Objects.requireNonNull(messageId, "messageId"));
         payload.addProperty("targetPath", destination.toString());
+        if (maxBytes > 0) payload.addProperty("maxBytes", maxBytes);
         return queue.submit(Interaction.of("download_media", Kind.QUERY, payload, chatId).withTimeout(Duration.ofMinutes(5)))
                 .thenApply(data -> new MediaFile(Path.of(Json.str(data, "path")), Json.str(data, "mimetype"), Json.number(data, "size", 0)));
     }
 
     // ------------------------------------------------------------------ contacts
+
+    /**
+     * Puts back a message the application stored, so a reply can still quote it after it left the bridge's
+     * recent window (30 minutes). A message the bridge still knows is left as it is.
+     */
+    public CompletableFuture<Void> rememberForQuote(MessageRef message, String text) {
+        JsonObject payload = new JsonObject();
+        payload.addProperty("chatId", Jids.of(message.chatId()));
+        payload.addProperty("messageId", message.messageId());
+        payload.addProperty("fromMe", message.fromMe());
+        if (message.participant() != null) payload.addProperty("participant", message.participant());
+        if (text != null) payload.addProperty("text", text);
+        return queue.submit(Interaction.of("anchor_message", Kind.QUERY, payload, message.chatId())).thenApply(data -> null);
+    }
 
     public CompletableFuture<NumberCheck> checkNumber(String number) {
         JsonObject payload = new JsonObject();

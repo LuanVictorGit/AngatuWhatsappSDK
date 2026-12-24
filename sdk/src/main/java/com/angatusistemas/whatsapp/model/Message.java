@@ -26,6 +26,7 @@ public record Message(
         ButtonReply buttonReply,
         boolean hasMedia,
         String mimetype,
+        MessageDetails details,
         String rawJson) {
 
     public boolean hasText() {

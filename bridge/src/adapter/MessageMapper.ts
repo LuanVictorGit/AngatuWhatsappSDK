@@ -18,7 +18,26 @@ export interface AbstractMessage {
     buttonReply: ButtonReply | null;
     hasMedia: boolean;
     mimetype: string | null;
+    details: MessageDetails | null;
     rawJson: string | null;
+}
+
+/** What a kind of message carries beyond its text; only the fields it has. */
+export interface MessageDetails {
+    fileName?: string;
+    fileSize?: number;
+    seconds?: number;
+    voice?: boolean;
+    latitude?: number;
+    longitude?: number;
+    locationName?: string;
+    address?: string;
+    contactName?: string;
+    vcard?: string;
+    pollName?: string;
+    pollOptions?: string[];
+    pollSelectable?: number;
+    forwarded?: boolean;
 }
 
 export interface AbstractQuotedMessage {
@@ -167,6 +186,39 @@ function mimetypeOf(content: proto.IMessage, type: string): string | null {
     return inner?.mimetype ?? null;
 }
 
+function extractDetails(content: proto.IMessage, type: string, context: proto.IContextInfo | undefined): MessageDetails | null {
+    const out: MessageDetails = {};
+    if (MEDIA_TYPES.has(type)) {
+        const media = (content as Record<string, unknown>)[type] as
+            { fileName?: string | null; fileLength?: unknown; seconds?: number | null; ptt?: boolean | null } | undefined;
+        if (media?.fileName) out.fileName = media.fileName;
+        if (media?.fileLength) out.fileSize = Number(String(media.fileLength));
+        if (media?.seconds) out.seconds = media.seconds;
+        if (media?.ptt) out.voice = true;
+    }
+    const location = content.locationMessage ?? content.liveLocationMessage;
+    if (location) {
+        out.latitude = location.degreesLatitude ?? 0;
+        out.longitude = location.degreesLongitude ?? 0;
+        const place = content.locationMessage;
+        if (place?.name) out.locationName = place.name;
+        if (place?.address) out.address = place.address;
+    }
+    const contact = content.contactMessage ?? content.contactsArrayMessage?.contacts?.[0];
+    if (contact) {
+        if (contact.displayName) out.contactName = contact.displayName;
+        if (contact.vcard) out.vcard = contact.vcard;
+    }
+    const poll = content.pollCreationMessage ?? content.pollCreationMessageV2 ?? content.pollCreationMessageV3;
+    if (poll) {
+        out.pollName = poll.name ?? '';
+        out.pollOptions = (poll.options ?? []).map((o) => o.optionName ?? '');
+        out.pollSelectable = poll.selectableOptionsCount ?? 0;
+    }
+    if (context?.isForwarded) out.forwarded = true;
+    return Object.keys(out).length > 0 ? out : null;
+}
+
 export function toAbstractMessage(message: WAMessage, lids: LidDirectory, includeRaw: boolean): AbstractMessage {
     const rawChatId = message.key.remoteJid ?? '';
     const chatId = lids.resolve(rawChatId);
@@ -200,6 +252,7 @@ export function toAbstractMessage(message: WAMessage, lids: LidDirectory, includ
         buttonReply: content && type ? extractButtonReply(content, type, context) : null,
         hasMedia: type ? MEDIA_TYPES.has(type) : false,
         mimetype: content && type && MEDIA_TYPES.has(type) ? mimetypeOf(content, type) : null,
+        details: content && type ? extractDetails(content, type, context) : null,
         rawJson: includeRaw ? JSON.stringify(message) : null
     };
 }

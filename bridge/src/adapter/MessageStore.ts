@@ -76,6 +76,13 @@ export class RecentMessages {
         this.touch(message);
     }
 
+    /** A message known only by its key and text, so it can still be quoted; never counted as unread. */
+    anchor(message: WAMessage): void {
+        const chatId = message.key.remoteJid;
+        const id = message.key.id;
+        if (chatId && id) this.messages.set(keyOf(chatId, id), message);
+    }
+
     /** Records a message as the newest of its chat, sent or received. */
     touch(message: WAMessage): void {
         const chatId = message.key.remoteJid;

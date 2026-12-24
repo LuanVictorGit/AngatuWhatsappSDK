@@ -336,6 +336,12 @@ nada de fora da máquina.
 - `PacingOptions` e `HumanizationOptions` mudaram de forma (veja acima); o visto padrão agora é
   `ON_REPLY` e a conta fica online por padrão.
 - `downloadMedia` grava num `Path` e devolve `MediaFile`, em vez de bytes na memória.
+- `downloadMedia(chatId, messageId, destino, maxBytes)` para no limite e não deixa arquivo (`MEDIA_TOO_LARGE`).
+- `Message.details()` traz o que o tipo carrega: nome e tamanho do arquivo, duração, gravação de voz, lugar, contato,
+  enquete e se foi encaminhada.
+- `rememberForQuote(ref, texto)` devolve à ponte uma mensagem guardada pela aplicação, para responder citando mesmo
+  depois dos 30 minutos.
+- `SendAudioRequest.withMimetype("audio/mp4")` envia um áudio que não é MP3 nem gravação de voz.
 - `displayName` virou `deviceName`; sem ele, o aparelho aparece como "Chrome (Windows)".
 
 ## Desenvolvimento

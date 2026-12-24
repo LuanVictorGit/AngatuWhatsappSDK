@@ -3,6 +3,7 @@ import { createWriteStream } from 'node:fs';
 import { readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { Transform } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import makeWASocket, {
     DisconnectReason,
@@ -772,6 +773,16 @@ export class BaileysAdapter {
         return quoted;
     }
 
+    /**
+     * Puts back a message the caller stored, so it can be quoted after it left the recent window. A
+     * message still known is left as it is.
+     */
+    anchorMessage(chatId: string, messageId: string, fromMe: boolean, participant: string | undefined, text: string): void {
+        const jid = toJid(chatId);
+        if (this.lookup(jid, messageId)) return;
+        this.recent.anchor({ key: { remoteJid: jid, id: messageId, fromMe, participant }, message: { conversation: text } });
+    }
+
     async send(to: string, content: AnyMessageContent, quotedMessageId?: string): Promise<string> {
         const socket = this.requireSocket();
         const jid = toJid(to);
@@ -920,7 +931,8 @@ export class BaileysAdapter {
     }
 
     /** Streams the media straight to a file: a video never sits whole in either heap. */
-    async downloadMedia(chatId: string, messageId: string, targetPath: string): Promise<{ path: string; mimetype: string; size: number }> {
+    async downloadMedia(chatId: string, messageId: string, targetPath: string,
+                        maxBytes?: number): Promise<{ path: string; mimetype: string; size: number }> {
         const socket = this.requireSocket();
         const message = this.lookup(toJid(chatId), messageId);
         if (!message) {
@@ -932,7 +944,8 @@ export class BaileysAdapter {
                 logger: this.baileysLog as never,
                 reuploadRequest: socket.updateMediaMessage
             });
-            await pipeline(stream, createWriteStream(temporary));
+            if (maxBytes === undefined) await pipeline(stream, createWriteStream(temporary));
+            else await pipeline(stream, limitBytes(maxBytes), createWriteStream(temporary));
             await rename(temporary, targetPath);
             const size = (await stat(targetPath)).size;
             return { path: targetPath, mimetype: mimetypeOf(message), size };
@@ -1403,6 +1416,18 @@ function mimetypeOf(message: WAMessage): string {
         content?.stickerMessage?.mimetype ??
         'application/octet-stream'
     );
+}
+
+/** Stops a download that is larger than the caller accepts, whatever size the sender declared. */
+export function limitBytes(maxBytes: number): Transform {
+    let seen = 0;
+    return new Transform({
+        transform(chunk: Buffer, _encoding, done) {
+            seen += chunk.length;
+            if (seen > maxBytes) done(new BridgeCommandError(ErrorCode.MEDIA_TOO_LARGE, `media is larger than ${maxBytes} bytes`));
+            else done(null, chunk);
+        }
+    });
 }
 
 function jitter(maxMs: number): number {

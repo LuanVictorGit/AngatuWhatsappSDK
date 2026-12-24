@@ -16,6 +16,8 @@ export interface SendVideoPayload {
 export interface SendAudioPayload {
     filePath: string;
     ptt?: boolean;
+    /** The real type of a file that is not a voice note; MP3 when not given. */
+    mimetype?: string;
 }
 
 export interface SendDocumentPayload {
@@ -103,7 +105,7 @@ export function audioContent(payload: SendAudioPayload): AnyMessageContent {
     return {
         audio: { url: payload.filePath },
         ptt: payload.ptt ?? false,
-        mimetype: payload.ptt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'
+        mimetype: payload.ptt ? 'audio/ogg; codecs=opus' : payload.mimetype || 'audio/mpeg'
     };
 }
 

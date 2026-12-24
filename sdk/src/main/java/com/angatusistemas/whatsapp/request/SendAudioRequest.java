@@ -9,11 +9,15 @@ import java.util.Objects;
  *
  * @author Angatu Sistemas
  */
-public record SendAudioRequest(String to, Path file, boolean voiceNote, String quotedMessageId) {
+public record SendAudioRequest(String to, Path file, boolean voiceNote, String quotedMessageId, String mimetype) {
 
     public SendAudioRequest {
         Objects.requireNonNull(to, "to");
         Objects.requireNonNull(file, "file");
+    }
+
+    public SendAudioRequest(String to, Path file, boolean voiceNote, String quotedMessageId) {
+        this(to, file, voiceNote, quotedMessageId, null);
     }
 
     public static SendAudioRequest of(String to, Path file) {
@@ -25,6 +29,11 @@ public record SendAudioRequest(String to, Path file, boolean voiceNote, String q
     }
 
     public SendAudioRequest quoting(String messageId) {
-        return new SendAudioRequest(to, file, voiceNote, messageId);
+        return new SendAudioRequest(to, file, voiceNote, messageId, mimetype);
+    }
+
+    /** For a file that is not a voice note and not MP3, such as {@code audio/mp4}. */
+    public SendAudioRequest withMimetype(String type) {
+        return new SendAudioRequest(to, file, voiceNote, quotedMessageId, type);
     }
 }

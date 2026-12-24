@@ -13,6 +13,7 @@ import com.angatusistemas.whatsapp.model.GroupParticipant;
 import com.angatusistemas.whatsapp.model.GroupUpdate;
 import com.angatusistemas.whatsapp.model.IncomingCall;
 import com.angatusistemas.whatsapp.model.Message;
+import com.angatusistemas.whatsapp.model.MessageDetails;
 import com.angatusistemas.whatsapp.model.MessageStatus;
 import com.angatusistemas.whatsapp.model.MessageType;
 import com.angatusistemas.whatsapp.model.MessageUpdate;
@@ -58,7 +59,20 @@ public final class Decode {
                 reply == null ? null : new ButtonReply(Json.str(reply, "buttonId"), Json.str(reply, "text"), Json.str(reply, "sourceMessageId")),
                 Json.bool(data, "hasMedia", false),
                 Json.str(data, "mimetype"),
+                details(Json.object(data, "details")),
                 Json.str(data, "rawJson"));
+    }
+
+    private static MessageDetails details(JsonObject d) {
+        if (d == null) return null;
+        return new MessageDetails(Json.str(d, "fileName"), Json.number(d, "fileSize", 0), (int) Json.number(d, "seconds", 0),
+                Json.bool(d, "voice", false), decimal(d, "latitude"), decimal(d, "longitude"), Json.str(d, "locationName"),
+                Json.str(d, "address"), Json.str(d, "contactName"), Json.str(d, "vcard"), Json.str(d, "pollName"),
+                Json.strings(d, "pollOptions"), (int) Json.number(d, "pollSelectable", 0), Json.bool(d, "forwarded", false));
+    }
+
+    private static Double decimal(JsonObject data, String key) {
+        return data.has(key) && !data.get(key).isJsonNull() ? data.get(key).getAsDouble() : null;
     }
 
     public static MessageUpdate messageUpdate(JsonObject data) {

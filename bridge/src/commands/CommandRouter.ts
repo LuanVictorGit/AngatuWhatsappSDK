@@ -272,7 +272,12 @@ export const handlers: Record<string, Handler> = {
         return {};
     },
     async download_media(i, id, p) {
-        return adapter(i, id).downloadMedia(str(p, 'chatId'), str(p, 'messageId'), str(p, 'targetPath'));
+        return adapter(i, id).downloadMedia(str(p, 'chatId'), str(p, 'messageId'), str(p, 'targetPath'), optNum(p, 'maxBytes'));
+    },
+    async anchor_message(i, id, p) {
+        adapter(i, id).anchorMessage(str(p, 'chatId'), str(p, 'messageId'), optBool(p, 'fromMe') ?? false,
+            optStr(p, 'participant'), optStr(p, 'text') ?? '');
+        return {};
     },
     async get_me(i, id) {
         return adapter(i, id).getMe();

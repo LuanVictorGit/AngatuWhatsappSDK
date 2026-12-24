@@ -52,6 +52,6 @@ class ButtonMenusTest {
 
     private static Message reply(String instance, String chat, String text) {
         return new Message(instance, UUID.randomUUID().toString(), chat, null, chat, null, Instant.now(), text, MessageType.TEXT,
-                false, false, "Cliente", null, null, false, null, null);
+                false, false, "Cliente", null, null, false, null, null, null);
     }
 }
