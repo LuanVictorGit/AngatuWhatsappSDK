@@ -24,6 +24,7 @@ import java.security.SecureRandom;
 import java.time.Duration;
 import java.util.Base64;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -44,6 +45,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 public final class BridgeProcess {
 
     private static final int TOKEN_BYTES = 32;
+    private static final Set<String> INHERITED = Set.of("PATH", "HOME", "TZ", "LANG", "TMP", "TEMP", "TMPDIR",
+            "SYSTEMROOT", "WINDIR", "USERPROFILE");
     private static final Set<String> LOG_ENVELOPE = Set.of("level", "time", "pid", "hostname", "msg", "v");
 
     private final Process process;
@@ -73,9 +76,9 @@ public final class BridgeProcess {
                 "--optimize-for-size", "--max-semi-space-size=2", "--max-old-space-size=" + options.maxHeapMb(),
                 script.toString()));
         Map<String, String> environment = builder.environment();
-        // The debug packages bundled with the bridge would write raw data past its redaction.
-        environment.remove("DEBUG");
-        environment.remove("NODE_DEBUG");
+        // The bridge runs third-party code: it gets no secret of the application, only what it needs to run.
+        // This also keeps out DEBUG and NODE_DEBUG, which would make its bundled packages write raw data.
+        environment.keySet().removeIf(name -> !isInherited(name));
         environment.put("ANGATU_BRIDGE_TOKEN", token);
         if (options.host() != null) {
             environment.put("ANGATU_BRIDGE_HOST", options.host());
@@ -93,6 +96,12 @@ public final class BridgeProcess {
         } catch (IOException e) {
             throw new BridgeException(null, BridgeErrorCode.INTERNAL_ERROR, "failed to start the bridge with " + node.path(), e);
         }
+    }
+
+    static boolean isInherited(String name) {
+        String upper = name.toUpperCase(Locale.ROOT);
+        return INHERITED.contains(upper) || upper.startsWith("LC_") || upper.startsWith("ANGATU_BRIDGE_")
+                || upper.startsWith("ANGATU_WA_");
     }
 
     public CompletableFuture<Integer> port() {

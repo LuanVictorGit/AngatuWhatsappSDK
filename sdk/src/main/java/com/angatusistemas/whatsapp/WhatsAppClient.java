@@ -161,7 +161,7 @@ public final class WhatsAppClient implements AutoCloseable {
         this.pacing = builder.pacing;
         this.humanization = builder.humanization;
         this.callOptions = builder.callOptions;
-        this.acceptSince = Instant.now().getEpochSecond();
+        this.acceptSince = acceptSince(builder.acceptSince, Instant.now());
         InstanceRegistry.register(instanceId, sessionDirectory);
         this.queue = new InteractionQueue(instanceId, new Gateway(), () -> pacing, () -> humanization);
         this.inbox = new EventInbox(instanceId);
@@ -169,6 +169,11 @@ public final class WhatsAppClient implements AutoCloseable {
 
     public static Builder builder() {
         return new Builder();
+    }
+
+    // Never later than now: a clock ahead of this one would drop what arrives from here on.
+    static long acceptSince(Instant asked, Instant now) {
+        return (asked == null || asked.isAfter(now) ? now : asked).getEpochSecond();
     }
 
     public static SessionStatus inspectSession(Path sessionDirectory) {
@@ -1160,8 +1165,19 @@ public final class WhatsAppClient implements AutoCloseable {
         private HumanizationOptions humanization = HumanizationOptions.defaults();
         private CallOptions callOptions = CallOptions.defaults();
         private BridgeOptions bridgeOptions = BridgeOptions.defaults();
+        private Instant acceptSince;
 
         private Builder() {
+        }
+
+        /**
+         * Delivers also the messages sent from this moment on that are still waiting on the server, such as the ones
+         * that arrived while the application was down. Without it only what arrives after the client is created is
+         * delivered. A message may then be delivered twice across restarts: tell them apart by their id.
+         */
+        public Builder acceptSince(Instant since) {
+            this.acceptSince = since;
+            return this;
         }
 
         public Builder instanceId(String id) {

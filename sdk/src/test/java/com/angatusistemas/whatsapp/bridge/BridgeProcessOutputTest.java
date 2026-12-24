@@ -36,6 +36,18 @@ class BridgeProcessOutputTest {
     }
 
     @Test
+    void theBridgeGetsNoSecretOfTheApplication() {
+        for (String needed : new String[]{"PATH", "Path", "HOME", "TZ", "LC_ALL", "SystemRoot", "ANGATU_WA_VERSION_OFF",
+                "ANGATU_BRIDGE_IDLE_MS"}) {
+            assertTrue(BridgeProcess.isInherited(needed), needed);
+        }
+        for (String secret : new String[]{"ANGATU_CRM_TOKEN", "DEBUG", "NODE_DEBUG", "NODE_OPTIONS", "DATABASE_URL",
+                "ANGATU_DB_PATH"}) {
+            assertFalse(BridgeProcess.isInherited(secret), secret);
+        }
+    }
+
+    @Test
     void refusingANumberDoesNotRepeatIt() {
         IllegalArgumentException refusal = assertThrows(IllegalArgumentException.class, () -> Jids.of("551198"));
         assertFalse(refusal.getMessage().contains("551198"));

@@ -107,15 +107,33 @@ export class SessionLock {
     }
 
     private static isAlive(owner: LockContent): boolean {
-        if (owner.pid === process.pid && owner.boot === BOOT_ID) {
-            return true;
+        // A restarted container often gives the new bridge the pid of the old one: the boot id tells them apart.
+        if (owner.pid === process.pid) {
+            return owner.boot === BOOT_ID;
         }
         try {
             process.kill(owner.pid, 0);
-            return true;
         } catch (err) {
             // EPERM means the process exists but belongs to someone else.
-            return (err as NodeJS.ErrnoException).code !== 'ESRCH';
+            if ((err as NodeJS.ErrnoException).code === 'ESRCH') return false;
         }
+        return holdsSessions(commandLineOf(owner.pid));
+    }
+}
+
+/**
+ * Whether the process with this command line can be the bridge that wrote a lock. A pid is reused, and after a
+ * restart it may belong to any program. An unknown command line counts as a bridge: a lock is never taken on a guess.
+ */
+export function holdsSessions(commandLine: string | null): boolean {
+    return commandLine === null || commandLine.includes('bridge.mjs') || /bridge[\\/]src[\\/]index\./.test(commandLine);
+}
+
+/** The command line of a process where the system publishes it (Linux), or null. */
+function commandLineOf(pid: number): string | null {
+    try {
+        return readFileSync(`/proc/${pid}/cmdline`, 'utf8').split('\0').join(' ').trim() || null;
+    } catch {
+        return null;
     }
 }

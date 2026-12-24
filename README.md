@@ -143,6 +143,20 @@ if (status.canResume()) {
 A cada conexão aberta a SDK grava um backup da credencial (`creds.backup.json`). Ela só apaga a
 credencial quando o próprio WhatsApp a revoga (aparelho desconectado no celular).
 
+Por padrão só chega o que foi enviado depois de o cliente ser criado. Para receber também o que chegou enquanto a
+aplicação estava fora, use `acceptSince` (e descarte repetidas pelo id da mensagem):
+
+```java
+WhatsAppClient.builder()
+        .instanceId("atendimento")
+        .sessionDirectory("/data/whatsapp/atendimento")
+        .acceptSince(Instant.now().minus(Duration.ofHours(1)))
+        .build();
+```
+
+O processo Node não herda as variáveis de ambiente da aplicação: recebe só `PATH`, pasta pessoal, temporários, fuso,
+idioma e as variáveis `ANGATU_BRIDGE_*` e `ANGATU_WA_*`.
+
 ## Ritmo humano: a fila
 
 ```text

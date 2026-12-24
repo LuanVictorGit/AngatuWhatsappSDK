@@ -238,6 +238,7 @@ client.getBlocklist().thenAccept(System.out::println);
 client.getMe().thenAccept(me -> System.out.println(me.phoneNumber() + " " + me.name()));
 client.updateProfileName("Loja Centro");
 client.updateProfileStatus("Atendimento de 8h às 18h");
+// A foto vai como está: JPEG quadrado (640x640) de até 1 MB.
 client.updateProfilePicture(Path.of("logo.jpg"));
 // Perfil comercial (conta WhatsApp Business): campo nulo fica como está, texto vazio limpa.
 client.updateBusinessProfile(UpdateBusinessProfileRequest.empty()

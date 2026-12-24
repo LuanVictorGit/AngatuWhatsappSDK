@@ -1,6 +1,6 @@
 import { createHash } from 'node:crypto';
 import { createWriteStream } from 'node:fs';
-import { readdir, rename, stat, unlink } from 'node:fs/promises';
+import { readFile, readdir, rename, stat, unlink } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pipeline } from 'node:stream/promises';
@@ -25,6 +25,7 @@ import { BoundedMap, TtlCache } from '../util/TtlCache.js';
 import { useDurableAuthState, wipeCredentials } from './AuthState.js';
 import { ReadBudget } from './ReadBudget.js';
 import { RecentMessages, SentMessageStore } from './MessageStore.js';
+import { profilePictureRequest } from '../util/profilePicture.js';
 import { LidDirectory } from './LidDirectory.js';
 import { resolveWhatsAppVersion } from './WaVersion.js';
 import { IGNORED_CONTENT, contentTypeOf, toAbstractMessage, type AbstractMessage } from './MessageMapper.js';
@@ -1129,7 +1130,9 @@ export class BaileysAdapter {
 
     async updateProfilePicture(jid: string | undefined, filePath: string): Promise<void> {
         const socket = this.requireSocket();
-        await socket.updateProfilePicture(jid ? toJid(jid) : jidNormalizedUser(socket.user!.id), { url: filePath });
+        const own = [socket.user?.id, socket.user?.lid].flatMap((id) => (id ? [jidNormalizedUser(id)] : []));
+        const target = jid ? jidNormalizedUser(toJid(jid)) : undefined;
+        await socket.query(profilePictureRequest(await readFile(filePath), target && !own.includes(target) ? target : undefined));
     }
 
     async removeProfilePicture(jid: string | undefined): Promise<void> {
