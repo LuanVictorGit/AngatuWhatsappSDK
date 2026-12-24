@@ -68,7 +68,8 @@ export interface AdapterCallbacks {
     onPairingCode(code: string): void;
     onMessage(message: AbstractMessage): void;
     onMessageUpdated(update: Record<string, unknown>): void;
-    onMessageDeleted(chatId: string, messageId: string): void;
+    /** by: 'me' for this account, otherwise the jid of whoever deleted it. */
+    onMessageDeleted(chatId: string, messageId: string, by: string): void;
     onReaction(reaction: Record<string, unknown>): void;
     onGroupUpdated(update: Record<string, unknown>): void;
     onPresenceUpdated(update: Record<string, unknown>): void;
@@ -433,8 +434,10 @@ export class BaileysAdapter {
         on('messages.update', (updates) => {
             for (const { key, update } of updates) {
                 if (!key.remoteJid || !key.id) continue;
+                // The key carries who sent this change, with the id of the message it changes.
+                const by = key.fromMe ? 'me' : this.lids.resolve(key.participant ?? key.remoteJid);
                 if (update.messageStubType === proto.WebMessageInfo.StubType.REVOKE) {
-                    this.callbacks.onMessageDeleted(this.lids.resolve(key.remoteJid), key.id);
+                    this.callbacks.onMessageDeleted(this.lids.resolve(key.remoteJid), key.id, by);
                     continue;
                 }
                 const status = typeof update.status === 'number' ? STATUS_NAMES[update.status] ?? null : null;
@@ -445,6 +448,7 @@ export class BaileysAdapter {
                     chatId: this.lids.resolve(key.remoteJid),
                     messageId: key.id,
                     fromMe: key.fromMe ?? false,
+                    by,
                     status,
                     editedText
                 });
@@ -454,7 +458,8 @@ export class BaileysAdapter {
             if (!('keys' in payload)) return;
             for (const key of payload.keys) {
                 if (key.remoteJid && key.id) {
-                    this.callbacks.onMessageDeleted(this.lids.resolve(key.remoteJid), key.id);
+                    // "Delete for me", done on this account's own devices.
+                    this.callbacks.onMessageDeleted(this.lids.resolve(key.remoteJid), key.id, 'me');
                 }
             }
         });

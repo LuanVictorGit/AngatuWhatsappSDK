@@ -5,5 +5,6 @@ package com.angatusistemas.whatsapp.model;
  *
  * @author Angatu Sistemas
  */
-public record MessageUpdate(String chatId, String messageId, boolean fromMe, MessageStatus status, String editedText) {
+public record MessageUpdate(String chatId, String messageId, boolean fromMe, MessageStatus status, String editedText,
+                            String by) {
 }

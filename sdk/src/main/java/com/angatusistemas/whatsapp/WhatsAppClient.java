@@ -947,7 +947,8 @@ public final class WhatsAppClient implements AutoCloseable {
             case "message_received" -> onMessage(Decode.message(instanceId, data));
             case "message_updated" -> notify(messageUpdatedListeners, listener -> listener.onMessageUpdated(Decode.messageUpdate(data)));
             case "message_deleted" -> notify(messageDeletedListeners,
-                    listener -> listener.onMessageDeleted(Json.str(data, "chatId"), Json.str(data, "messageId")));
+                    listener -> listener.onMessageDeleted(Json.str(data, "chatId"), Json.str(data, "messageId"),
+                            Json.str(data, "by")));
             case "reaction_received" -> notify(reactionListeners, listener -> listener.onReaction(Decode.reaction(data)));
             case "group_updated" -> notify(groupUpdateListeners, listener -> listener.onGroupUpdated(Decode.groupUpdate(data)));
             case "presence_updated" -> notify(presenceListeners, listener -> listener.onPresenceUpdated(Decode.presence(data)));

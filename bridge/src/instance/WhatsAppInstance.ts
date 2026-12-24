@@ -19,7 +19,7 @@ export class WhatsAppInstance {
             onPairingCode: (code) => sink.emit(id, 'pairing_code', { code }),
             onMessage: (message) => sink.emit(id, 'message_received', message),
             onMessageUpdated: (update) => sink.emit(id, 'message_updated', update, true),
-            onMessageDeleted: (chatId, messageId) => sink.emit(id, 'message_deleted', { chatId, messageId }),
+            onMessageDeleted: (chatId, messageId, by) => sink.emit(id, 'message_deleted', { chatId, messageId, by }),
             onReaction: (reaction) => sink.emit(id, 'reaction_received', reaction),
             onGroupUpdated: (update) => sink.emit(id, 'group_updated', update),
             onPresenceUpdated: (update) => sink.emit(id, 'presence_updated', update, true),

@@ -77,7 +77,7 @@ public final class Decode {
 
     public static MessageUpdate messageUpdate(JsonObject data) {
         return new MessageUpdate(Json.str(data, "chatId"), Json.str(data, "messageId"), Json.bool(data, "fromMe", false),
-                MessageStatus.fromWire(Json.str(data, "status")), Json.str(data, "editedText"));
+                MessageStatus.fromWire(Json.str(data, "status")), Json.str(data, "editedText"), Json.str(data, "by"));
     }
 
     public static Reaction reaction(JsonObject data) {
