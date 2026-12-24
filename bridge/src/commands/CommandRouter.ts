@@ -199,7 +199,7 @@ export const handlers: Record<string, Handler> = {
         return { messageId: await adapter(i, id).send(str(p, 'to'), content, optStr(p, 'quotedMessageId')) };
     },
     async send_audio(i, id, p) {
-        const content = Content.audioContent({ filePath: str(p, 'filePath'), ptt: optBool(p, 'ptt') });
+        const content = Content.audioContent({ filePath: str(p, 'filePath'), ptt: optBool(p, 'ptt'), mimetype: optStr(p, 'mimetype') });
         return { messageId: await adapter(i, id).send(str(p, 'to'), content, optStr(p, 'quotedMessageId')) };
     },
     async send_document(i, id, p) {
